@@ -633,8 +633,16 @@ class Updater:
                 latest = {"id": None, "digest": remote, "tags": [], "version": None,
                           "revision": None, "created": None,
                           "note": f"details unavailable: {e}"}
-            avail = True
-            self._unpulled.add(name)
+            # A different tag digest can still wrap the very same image: the index was
+            # re-pushed (new attestations) or the local image lost its RepoDigests (pulled
+            # or loaded by some tools). Same config digest = same image: nothing to do.
+            avail = not (latest.get("id") and local.get("Id", "")[7:19] == latest["id"])
+            if avail:
+                self._unpulled.add(name)
+            else:
+                latest = image_info(local)
+                self._log(f"registry digest {remote[7:19]} differs, but it is the image already "
+                          "running", logging.DEBUG, name, "check")
         self._log(f"registry digest {remote[7:19]} {'differs' if avail else 'matches'}",
                   logging.DEBUG, name, "check")
         self._set(name, job="update-available" if avail else "up-to-date", latest=latest,

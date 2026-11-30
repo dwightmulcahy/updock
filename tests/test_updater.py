@@ -822,6 +822,19 @@ def test_digest_differs_reports_remote_details_without_pull(dup, fake):
     assert reg.platforms == [{"os": "linux", "architecture": "arm64", "variant": "v8"}]
 
 
+def test_digest_differs_but_same_image_is_up_to_date(dup, fake):
+    # tag re-pushed with new attestations, or RepoDigests missing: same config digest
+    info = {"id": "old", "digest": "sha256:remote", "tags": [], "version": "1.0", "revision": None,
+            "created": None}
+    u = dup(DigestRegistry(info=info))
+    fake.add(make_ctr())
+    assert u.check("web")[1] is False
+    st = u.state["web"]
+    assert st["job"] == "up-to-date" and st["update_available"] is False and st["latest"]["id"] == "old"
+    assert "web" not in u._unpulled and "pull" not in fake.calls
+    assert any("differs, but it is the image already running" in e["msg"] for e in u.logs)
+
+
 def test_update_pulls_only_after_digest_says_new(dup, fake):
     u = dup(DigestRegistry())
     fake.add(make_ctr())
