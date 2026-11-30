@@ -99,8 +99,8 @@ def test_label_tightens_global_and_bad_values_warn_once(aup, fake):
     u.update("web", scheduled=True)
     assert u.state["web"]["job"] == "approval"
     fake.ctrs["web"]["Config"]["Labels"]["updock.allow"] = "huge"
-    u.update("web", scheduled=True)
-    u.update("web", scheduled=True)
+    assert u.allow_for("web", fake.ctrs["web"]) is None
+    assert u.allow_for("web", fake.ctrs["web"]) is None
     assert [e["msg"] for e in u.logs if "invalid" in e["msg"]] == [
         "invalid updock.allow='huge' (use patch, minor or major); ignoring it"]
     assert Updater(fake, allow="nope").allow is None
