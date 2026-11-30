@@ -525,3 +525,35 @@ def test_settings_tab_explains_how_to_enable_it(page, monkeypatch):
     expect(page.locator("#set-why")).to_contain_text("UPDOCK_ENV_FILE is not set")
     expect(page.locator("#set-why pre")).to_contain_text("UPDOCK_ENV_FILE: /config/updock.env")
     expect(page.locator("#set-unlock")).to_be_hidden()
+
+
+def test_admin_can_exempt_a_container_from_the_cooldown(page, up, monkeypatch):
+    from datetime import datetime, timedelta
+
+    from app import main
+    fresh = (datetime.now(UTC) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    monkeypatch.setattr(up.registry, "remote_info", lambda ref, platform=None: {
+        "id": "new", "digest": "sha256:newer", "tags": [], "version": "2.0.0", "revision": None, "created": fresh})
+    up.cooldown = 86400
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    up.check_only("web")
+    page.context.set_extra_http_headers({"Authorization": "Basic YWRtaW46czNjcmV0"})
+    page.reload()
+    r = row(page, "web")
+    expect(r.locator(".sicon.cool")).to_be_visible()
+    r.locator("button.more").click()
+    page.get_by_role("button", name="No cooldown for this container…").click()
+    expect(page.locator("#ctitle")).to_have_text("No cooldown for web?")
+    page.fill("#cpass", "wrong")
+    page.click("#cgo")
+    expect(page.locator("#cmsg")).to_contain_text("Wrong password")
+    page.fill("#cpass", "s3cret")
+    page.click("#cgo")
+    expect(page.locator("#cdlg")).to_be_hidden()
+    expect(r.locator(".badge", has_text="no cooldown")).to_be_visible()
+    expect(r.locator(".sicon.cool")).to_have_count(0)
+    assert up.state["web"]["skip_cooldown"] is True
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Use the cooldown again").click()
+    expect(r.locator(".badge", has_text="no cooldown")).to_have_count(0)
+    expect(r.locator(".sicon.cool")).to_be_visible()

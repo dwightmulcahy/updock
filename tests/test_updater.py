@@ -2554,3 +2554,21 @@ def test_run_all_selected_override_cooldown(up, fake, monkeypatch):
     up.run_all(update=True, names=["web"], override_cooldown=True)
     up.run_all(update=True, names=["web"])
     assert seen == [("web", {"override_cooldown": True}), ("web", {})]
+
+
+def test_admin_cooldown_exemption_beats_label_and_global(fake):
+    ctr = make_ctr()
+    ctr["Config"]["Labels"]["updock.cooldown"] = "7d"
+    fake.add(ctr)
+    u = Updater(fake)
+    u.cooldown = 86400
+    assert u.cooldown_for("web", ctr) == 7 * 86400
+    u.skip_cooldown("web", True)
+    assert u.state["web"]["skip_cooldown"] is True and u.cooldown_for("web", ctr) == 0
+    assert u.cooldown_info("web", ctr) is None
+    assert u.logs[-1]["msg"].startswith("cooldown off") and u.logs[-1]["level"] == "WARNING"
+    assert next(r for r in u.list() if r["name"] == "web")["skip_cooldown"] is True
+    u.skip_cooldown("web", False)
+    assert u.cooldown_for("web", ctr) == 7 * 86400 and u.logs[-1]["msg"] == "cooldown on again"
+    with pytest.raises(Exception):
+        u.skip_cooldown("nope", True)

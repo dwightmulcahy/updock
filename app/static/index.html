@@ -755,7 +755,8 @@ function detailRow(c) {
   const lat = c.latest ? (c.current && c.latest.id && c.latest.id === c.current.id ? '<span class="img">same as running</span>'
                          : imgCell(c.latest, "newer") + (c.latest.note ? `<div class="img">${esc(c.latest.note)}</div>` : "")
                            + (inCooldown(c) ? `<div class="img cool-note">◷ ${esc(coolText(c))}</div>` : "")) : '<span class="img">not checked yet</span>';
-  const flags = [c.pinned && "pinned in the UI: scheduled runs only check it", c.monitor_only && "label updock.monitor-only: scheduled runs only check it",
+  const flags = [c.skip_cooldown && "no cooldown (set by an admin in the UI): newer images are applied as soon as they are found",
+                 c.pinned && "pinned in the UI: scheduled runs only check it", c.monitor_only && "label updock.monitor-only: scheduled runs only check it",
                  !c.eligible && `excluded: ${c.excluded}`,
                  c.protected && "label updock.protected: only checked; never stopped, updated, rolled back or deleted",
                  (c.depends_on || []).length && `depends on ${c.depends_on.join(", ")} (updock.depends-on)`,
@@ -836,6 +837,7 @@ function rowHtml(c, inGroup) {
   {
     const st = statusText(c), open = OPEN.has(c.name);
     const badges = (c.pinned ? ' <span class="badge pinned-badge">pinned</span>' : "") +
+                   (c.skip_cooldown ? ' <span class="badge pinned-badge" title="An admin turned the cooldown off for this container">no cooldown</span>' : "") +
                    (c.monitor_only && !c.pinned ? ' <span class="badge pinned-badge">monitor only</span>' : "") +
                    (inCooldown(c) ? ` <span class="badge cool-badge" title="${esc(coolText(c))}">cooldown${c.cooldown.until ? ` · ${esc(leftText(c.cooldown.until - Date.now() / 1000))}` : ""}</span>` : "") +
                    (c.protected ? ' <span class="badge prot-badge" title="updock.protected=true: only checked, never stopped or updated">protected</span>' : "") +
@@ -885,6 +887,8 @@ function rowMenu(ev, name) {
         run: () => confirm(`Roll ${name} back to ${prevLabel(c.previous)}? It will be pinned so scheduled runs don't update it again.`) && post(`/api/containers/${n}/rollback`) }] : []),
     "-",
     { label: c.pinned ? "Unpin (allow scheduled updates)" : "Pin (scheduled runs only check)", disabled: !c.eligible, run: () => post(`/api/containers/${n}/pin?pinned=${!c.pinned}`) },
+    { label: c.skip_cooldown ? "Use the cooldown again" : "No cooldown for this container…", disabled: !c.eligible,
+      run: () => c.skip_cooldown ? setCooldown(name, false) : openExempt(name) },
     { label: "Show logs", run: () => pickContainer(name) },
     ...(safeUrl(notes) ? [{ label: "Release notes ↗", run: () => open(notes, "_blank", "noopener") }] : []),
     ...(c.job === "auth-required" ? [{ label: "Add registry login…", run: () => openLogins(c.auth_host || "") }] : []),
@@ -1464,6 +1468,22 @@ function openApproval(name) {
   $("cgo").textContent = "Approve & update";
   gateDialog();
 }
+// ---- exempting a container from the cooldown (admin) ----
+function openExempt(name) {
+  COOL_NAME = name; COOL_MODE = "exempt"; $("cother").hidden = true;
+  $("ctitle").textContent = `No cooldown for ${name}?`;
+  $("ctext").textContent = `Newer images of ${name} will be applied as soon as Updock finds them, without waiting ` +
+    "for its cooldown. Use this for images you build yourself or trust completely; " +
+    "the cooldown is what gives a broken or compromised release time to be pulled before it reaches you.";
+  $("cgo").textContent = "Turn cooldown off";
+  gateDialog();
+}
+async function setCooldown(name, skip, password = "") {
+  const r = await fetch(`/api/containers/${encodeURIComponent(name)}/cooldown`, { method: "POST",
+    headers: { "Content-Type": "application/json", "X-Updock-Request": "1" }, body: JSON.stringify({ skip, password }) });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); throw Object.assign(new Error(d.detail || `HTTP ${r.status}`), { status: r.status }); }
+  refresh();
+}
 function openCooldown(name) {
   const c = DATA.find(x => x.name === name); if (!c || !c.cooldown) return;
   COOL_NAME = name; COOL_MODE = "cooldown"; $("cgo").textContent = "Update anyway"; $("cother").hidden = true;
@@ -1487,6 +1507,14 @@ async function overrideCooldown(ev) {
   try { await sendOverride(); } finally { $("cgo").disabled = false; }
 }
 async function sendOverride() {
+  if (COOL_MODE === "exempt") {
+    try { await setCooldown(COOL_NAME, true, $("cpass").value); }
+    catch (e) {
+      $("cmsg").textContent = e.status === 403 || e.status === 429 ? passwordError(e, { detail: e.message }) : `Request failed: ${e.message}`;
+      $("cpass").select(); return;
+    }
+    $("cdlg").close(); return;
+  }
   const r = COOL_MODE === "selected"
     ? await startSelected("update", SEL_NAMES, { override_cooldown: true, password: $("cpass").value })
     : await fetch(`/api/containers/${encodeURIComponent(COOL_NAME)}/update`, {

@@ -674,6 +674,22 @@ def pin(request):
     return {"name": name, "pinned": pinned}
 
 
+COOLDOWN_BODY = {"skip": (bool, True), "password": (str, "")}
+
+
+@route("/api/containers/{name}/cooldown", "POST")
+def cooldown_exemption(request):
+    """Exempt a container from the cooldown (admin password) or put it back under it."""
+    name, data = request.path_params["name"], body(request, COOLDOWN_BODY, optional=False)
+    if data["skip"]:
+        require_admin(request, data["password"], name, "cooldown exemption")
+    try:
+        up.skip_cooldown(name, data["skip"])
+    except Exception as e:
+        raise HTTPException(404, str(e))
+    return {"name": name, "skip_cooldown": data["skip"]}
+
+
 @route("/api/containers/{name}/deploy", "POST")
 def deploy(request):
     name, tag = request.path_params["name"], q_required(request, "tag")

@@ -878,7 +878,10 @@ class Updater:
         return code
 
     def cooldown_for(self, name, ctr):
-        """Seconds a new image must age before scheduled runs apply it (label overrides)."""
+        """Seconds a new image must age before scheduled runs apply it: 0 when an admin
+        exempted the container in the UI, else label updock.cooldown, else UPDOCK_COOLDOWN."""
+        if self.state.get(name, {}).get("skip_cooldown"):
+            return 0
         raw = (ctr["Config"].get("Labels") or {}).get(COOLDOWN_LABEL)
         if raw is None:
             return self.cooldown
@@ -994,6 +997,13 @@ class Updater:
         self._set(name, pinned=bool(pinned))
         self._log("pinned: scheduled runs will only check it" if pinned else
                   "unpinned: scheduled runs will update it again", container=name, event="pin")
+
+    def skip_cooldown(self, name, skip):
+        """Exempt one container from the cooldown (an admin decision in the UI), or undo it."""
+        self.d.inspect(name)  # 404s for unknown containers
+        self._set(name, skip_cooldown=bool(skip))
+        self._log("cooldown off: newer images are applied as soon as they are found" if skip else
+                  "cooldown on again", logging.WARNING if skip else logging.INFO, name, "cooldown")
 
     def tag_info(self, name, tag):
         """Registry details (digest, version, created, ID) for one tag of the image."""
