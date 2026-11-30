@@ -1067,3 +1067,19 @@ def test_settings_restart(client, envf, up, monkeypatch, caplog):
     monkeypatch.setattr(main.SELF, "container", lambda: None)
     r = _set(client, "/api/settings/restart")
     assert r.status_code == 409 and "restart it yourself" in r.json()["detail"]
+
+
+def test_cooldown_exemption_needs_admin_to_turn_off(client, up, monkeypatch, caplog):
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    h = _auth("admin", "s3cret")
+    r = client.post("/api/containers/web/cooldown", headers=h, json={"skip": True, "password": "x"})
+    assert r.status_code == 403 and "cooldown exemption refused" in caplog.text
+    up.skip_cooldown.assert_not_called()
+    r = client.post("/api/containers/web/cooldown", headers=h, json={"skip": True, "password": "s3cret"})
+    assert r.json() == {"name": "web", "skip_cooldown": True}
+    up.skip_cooldown.assert_called_with("web", True)
+    r = client.post("/api/containers/web/cooldown", headers=h, json={"skip": False})  # back on: no password
+    assert r.status_code == 200
+    up.skip_cooldown.assert_called_with("web", False)
+    up.skip_cooldown.side_effect = KeyError("no such container")
+    assert client.post("/api/containers/nope/cooldown", headers=h, json={"skip": False}).status_code == 404
