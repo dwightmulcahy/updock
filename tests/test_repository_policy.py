@@ -25,6 +25,14 @@ def test_base_images_are_versioned_and_digest_pinned():
         assert re.fullmatch(r"[^:]+:[^@]+@sha256:[0-9a-f]{64}", image)
 
 
+def test_alpine_security_floors_are_enforced():
+    # CVE-2026-140044 (busybox) and CVE-2026-107494 / CVE-2026-124709 (OpenSSL), fixed in
+    # Alpine after the pinned base image; the floor also invalidates a stale cached layer
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    for floor in ('"busybox>=1.37.0-r32"', '"libcrypto3>=3.5.10-r0"', '"libssl3>=3.5.10-r0"'):
+        assert floor in dockerfile
+
+
 def test_ci_scans_the_built_image():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
