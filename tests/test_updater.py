@@ -840,6 +840,7 @@ def test_update_pulls_only_after_digest_says_new(dup, fake):
     fake.add(make_ctr())
     publish_new(fake)
     u.update("web")
+    assert fake.ctrs["web"]["Id"] in u.own_starts  # the start watcher won't re-check it
     assert fake.calls.count("pull") == 1
     assert u.state["web"]["job"] == "updated" and fake.ctrs["web"]["Image"] == NEW_IMG
 
