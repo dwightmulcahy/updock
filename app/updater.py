@@ -270,6 +270,7 @@ class Updater:
         self.queue = set()     # containers still waiting in that run
         self.own_next = {}     # name -> (cron, due timestamp) for containers on their own schedule
         self.background = set()  # containers with a check-on-start running
+        self.own_starts = set()  # container IDs Updock itself created or started (not "new")
         self.counters = Counter()  # Prometheus counters: outcomes and runs since start
         self.last_run = {}
         self._bad_labels = set()
@@ -1274,6 +1275,7 @@ class Updater:
             if not network_parent:
                 self._set(name, step="start", message="Starting the new container")
             new_id = self.d.create(name, body)
+            self.own_starts.add(new_id)
             self._log(f"created {new_id[:12]}", logging.DEBUG, name, "recreate")
             for net, cfg in extra:
                 self.d.connect(net, new_id, cfg)
@@ -1295,6 +1297,7 @@ class Updater:
                 self.d.remove(new_id)
             self.d.rename(old_id, name)
             if orig_running:  # restore exactly what was there (a revived one stays stopped)
+                self.own_starts.add(old_id)
                 self.d.start(old_id)
             self._restart_dependents(deps, dep_running)
             self._log("previous container restored", logging.WARNING, name, "rollback")
@@ -1520,6 +1523,7 @@ class Updater:
         for d in deps:
             if dep_running[d["Id"]]:
                 try:
+                    self.own_starts.add(d["Id"])
                     self.d.start(d["Id"])
                 except Exception as e:
                     self._log(f"could not restart: {e}", logging.ERROR, d["Name"].lstrip("/"),

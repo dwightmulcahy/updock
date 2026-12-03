@@ -16,6 +16,7 @@ def entry(name, cid, eligible=True):
 def up():
     m = MagicMock()
     m.queue = set()
+    m.own_starts = set()
     m.eligible.side_effect = lambda c: c["ok"]
     m.locks = defaultdict(threading.Lock)
     m.d.containers.return_value = [entry("web", "a1"), entry("db", "b1")]
@@ -102,3 +103,13 @@ def test_run_returns_when_stopped(up):
     w.stop.set()
     w.run()
     up.d.events.assert_not_called()
+
+
+def test_updocks_own_recreates_are_not_new(up):
+    w = StartWatcher(up)
+    w.snapshot()
+    up.own_starts.add("a2")
+    up.d.containers.return_value = [entry("web", "a2")]
+    assert w.started("web", "a2") is False and up.own_starts == set()
+    assert w.known["web"] == "a2"
+    up.background_check.assert_not_called()

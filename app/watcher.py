@@ -35,6 +35,9 @@ class StartWatcher:
             return False
         self.known[name] = cid
         up = self.up
+        if cid in up.own_starts:
+            up.own_starts.discard(cid)
+            return False  # Updock created or restarted it itself (an update, rollback, revive)
         if up.locks[name].locked() or name in up.queue:
             return False  # Updock is working on it (its own recreate, or a run)
         entry = entry or next((c for c in up.d.containers()
