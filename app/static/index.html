@@ -304,7 +304,7 @@
   <button id="btn-check-all" onclick="startRun('check')" title="Check every container for a newer image">Check all</button>
   <button id="btn-update-all" class="primary" onclick="confirm('Update every container that has a newer image?') && startRun('update')">Update all</button>
   <button class="more" onclick="headerMenu(event)" title="More" aria-label="More">⋯</button>
-  <button id="testmail" hidden onclick="testEmail()">Test email</button>
+  <button id="testmail" hidden onclick="testEmail()">Test notifications</button>
 </header>
 <div id="schedbar"><span class="sb-icon" aria-hidden="true">◷</span><span id="next"></span><span class="hspace"></span><span class="meta" id="disk" hidden></span><span class="meta" id="whoami" hidden></span></div>
 <div id="runbar" hidden role="status" aria-live="polite"></div>
@@ -923,7 +923,7 @@ function headerMenu(ev) {
     { label: "Registry logins…", run: () => openLogins() },
     { label: "What's new…", run: () => openWhatsNew(null) },
     { label: `Theme: ${themeName()} (change)`, run: cycleTheme },
-    ...($("testmail").dataset.on ? [{ label: "Send test email", run: () => testEmail() }] : []),
+    ...($("testmail").dataset.on ? [{ label: "Send test notifications", run: () => testEmail() }] : []),
     { label: "Download logs (.log)", run: () => downloadLogs("text") },
   ]);
 }
@@ -1117,8 +1117,9 @@ async function testEmail() {
   const btn = $("testmail"); btn.disabled = true; btn.textContent = "Sending…";
   const r = await fetch("/api/notify/test", { method: "POST", headers: { "X-Updock-Request": "1" } });
   const d = await r.json().catch(() => ({}));
-  alert(r.ok ? `Test email sent to ${d.to.join(", ")}` : (d.detail || "Test email failed"));
-  btn.disabled = false; btn.textContent = "Test email";
+  alert(r.ok ? "Test notifications:\n" + (d.results || []).map(x => `${x.ok ? "✓" : "✗"} ${x.target}${x.error ? ": " + x.error : ""}`).join("\n")
+             : (d.detail || "Test notification failed"));
+  btn.disabled = false; btn.textContent = "Test notifications";
   refreshLogs(true);
 }
 async function refreshDisk() {
@@ -1135,7 +1136,8 @@ refreshDisk(); setInterval(refreshDisk, 60000);
 
 fetch("/api/notify").then(r => r.json()).then(n => {
   const b = $("testmail"); b.hidden = true; b.dataset.on = n.enabled ? "1" : "";
-  b.title = n.enabled ? `Email ${n.events.join(", ")} to ${n.to.join(", ")} via ${n.server}` : "";
+  const targets = [...(n.email ? [`email to ${n.to.join(", ")}`] : []), ...(n.channels || []).map(c => c.target)];
+  b.title = n.enabled ? `Send a test to ${targets.join(", ")}` : "";
 }).catch(() => {});
 
 // Live updates over Server-Sent Events; fall back to polling when unavailable.
@@ -1438,7 +1440,9 @@ async function loadAbout() {
     ["Health monitor", st.health_monitor ? `every ${st.health_monitor}s` : "off"],
     ["Self-update", yn(st.self_update)], ["Public summary API", yn(st.public_api)],
     (st.insecure_registries || []).length && ["Plain-HTTP registries", st.insecure_registries.join(", ")],
-    ["Email", n.enabled ? `to ${(n.to || []).join(", ")} via ${n.server}` : "off"],
+    ["Email", n.email ? `to ${(n.to || []).join(", ")} via ${n.server}` : "off"],
+    ["Notification URLs", (n.channels || []).length ? n.channels.map(c => c.target + (c.events ? ` (${c.events.join(", ")})` : "")).join(", ") : "none"],
+    n.invalid && ["Ignored URLs", `${n.invalid} (see the log)`],
   ]);
 }
 

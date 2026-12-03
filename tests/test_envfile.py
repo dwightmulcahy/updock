@@ -24,6 +24,7 @@ def test_schema_covers_known_settings_except_secrets_and_wiring():
     assert KNOWN - set(keys) == {
         "UPDOCK_PASSWORD", "UPDOCK_API_TOKEN", "UPDOCK_SMTP_PASSWORD", "UPDOCK_PASSWORD_FILE",
         "UPDOCK_API_TOKEN_FILE", "UPDOCK_SMTP_PASSWORD_FILE", "UPDOCK_DATA_DIR", "UPDOCK_SELF",
+        "UPDOCK_NOTIFY_URLS", "UPDOCK_NOTIFY_URLS_FILE",
         "UPDOCK_ENV_FILE"}
     for key, _group, kind, default, _help in SETTINGS:  # every default passes its own check
         assert envfile.check(key, default) is None, key

@@ -34,7 +34,7 @@ from .docker_api import Docker, DockerError, normalize_registry
 from .events import EventHub
 from .health import HealthMonitor
 from .logins import RegistryLogins, display_host
-from .notify import EmailNotifier
+from .notify import Notifier
 from .registry import Registry, RegistryAuthError
 from .schedule import Cron, Window, parse_duration
 from .selfupdate import SelfUpdateError, SelfUpdater
@@ -153,7 +153,7 @@ STARTED = {"done": False}
 DISK_MAX = parse_size(os.environ["UPDOCK_DISK_MAX"]) if os.getenv("UPDOCK_DISK_MAX") else 0
 DISK_WARN = parse_threshold(os.environ["UPDOCK_DISK_WARN"], DISK_MAX) \
     if os.getenv("UPDOCK_DISK_WARN") else 0
-NOTIFIER = EmailNotifier.from_env(ENV, version=VERSION)
+NOTIFIER = Notifier.from_env(ENV, version=VERSION)
 up = Updater(Docker(), cleanup=env_bool("UPDOCK_CLEANUP", True),
              label_enable=env_bool("UPDOCK_LABEL_ENABLE", False),
              registry=Registry(insecure=env_list("UPDOCK_INSECURE_REGISTRIES"),
@@ -520,7 +520,7 @@ def startupz(request):
 @route("/metrics", "GET")
 def metrics(request):
     return PlainTextResponse(metricsmod.render(up, up.list(), VERSION, COMMIT, LOG_COUNTS,
-                                               health=HEALTH),
+                                               health=HEALTH, notifier=NOTIFIER),
                              media_type="text/plain; version=0.0.4")
 
 
@@ -902,11 +902,15 @@ def notify_info(request):
 
 @route("/api/notify/test", "POST")
 def notify_test(request):
+    """Send a test to email and every notification URL; 502 when nothing got through."""
     try:
-        NOTIFIER.test()
+        results = NOTIFIER.test()
     except Exception as e:
-        raise HTTPException(502, f"test email failed: {e}")
-    return {"sent": True, "to": NOTIFIER.to}
+        raise HTTPException(502, f"test notification failed: {e}")
+    if not any(r["ok"] for r in results):
+        raise HTTPException(502, "test notification failed: " + "; ".join(
+            f"{r['target']}: {r['error']}" for r in results))
+    return {"sent": True, "results": results, "to": NOTIFIER.to}
 
 
 def no_run_in_progress():
