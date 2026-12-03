@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="dark light">
 <title>Updock</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 96 96%22 width=%2296%22 height=%2296%22%3E%3Crect width=%2296%22 height=%2296%22 rx=%2222%22 fill=%22%230D9488%22/%3E%3Cg transform=%22translate%2812 14%29 scale%280.75%29%22%3E%3Crect x=%228%22 y=%2268%22 width=%2224%22 height=%2218%22 rx=%223%22 fill=%22%23ffffff%22 fill-opacity=%220.35%22/%3E%3Crect x=%2236%22 y=%2268%22 width=%2224%22 height=%2218%22 rx=%223%22 fill=%22%23ffffff%22 fill-opacity=%220.65%22/%3E%3Crect x=%2236%22 y=%2247%22 width=%2224%22 height=%2218%22 rx=%223%22 fill=%22%23ffffff%22 fill-opacity=%220.65%22/%3E%3Crect x=%2264%22 y=%2268%22 width=%2224%22 height=%2218%22 rx=%223%22 fill=%22%23ffffff%22/%3E%3Crect x=%2264%22 y=%2247%22 width=%2224%22 height=%2218%22 rx=%223%22 fill=%22%23ffffff%22/%3E%3Crect x=%2264%22 y=%2226%22 width=%2224%22 height=%2218%22 rx=%223%22 fill=%22%23ffffff%22/%3E%3Cpath d=%22M62 18 L76 6 L90 18%22 fill=%22none%22 stroke=%22%23ffffff%22 stroke-width=%226%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E">
+<!-- "What's new" dialog shared with password-lab and the other apps; the version badge opens it -->
+<script src="/whats-new.js" data-src="/api/changelog?all=1" data-key="updock.seenVersion" defer></script>
 <script>try { const t = localStorage.getItem("updock.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <style>
   :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e6e8ee; --dim:#8a92a6;
@@ -15,6 +17,7 @@
   @media (prefers-color-scheme: light) { :root:not([data-theme=dark]) { --bg:#f4f6f9; --panel:#ffffff; --line:#dfe3ea; --text:#1b2030; --dim:#5d6577; --accent:#2f6fe0; --ok:#13995c; --warn:#a86400; --err:#d32f2f; --hover:#00000006; --hover2:#0000000a; --detail:#f6f8fb; --sel:#e3ecff; --sel-text:#2f55c8; --ok-bg:#dcf5e8; --warn-bg:#fdf0d5; --info-bg:#e1ecff; --err-bg:#fde2e2; --roll-bg:#fde9d3; --cool-bg:#e2edf8; --cool:#2a6bb3; --purple-bg:#efe6ff; --purple:#6b3fc9; --pin-bg:#e6e9f5; --queued-bg:#eceef2; --step-bg:#eef0f4; --step:#7a8294; --step-now:#1f4fb5; --muted:#8a91a0; --err-text:#b42323; --run-bg:#e8f0ff; --run-line:#c6d6f5; --done-bg:#e5f6ec; --done-line:#bfe5cf; --bad-bg:#fdeaea; --bad-line:#f1c4c4; --track:#00000014; --accent-soft:#2f6fe040; --shadow:#0003; --backdrop:#0005; color-scheme:light; } }
   button.primary { color:#fff; }
   * { box-sizing:border-box; }
+  :root { --wn-bg:var(--panel); --wn-text:var(--text); --wn-line:var(--line); --wn-accent:var(--accent); }
   body { margin:0; font:14px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--text); }
   #top { position:sticky; top:0; z-index:40; background:var(--bg); }
   header { display:flex; align-items:center; gap:12px; padding:16px 24px; border-bottom:1px solid var(--line); background:var(--bg); }
@@ -192,16 +195,7 @@
   .version-badge:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   #bdlg { min-width:420px; max-width:min(600px, calc(100vw - 24px)); } #bdlg .kv { margin:14px 0 16px; }
   #bdlg .hd { display:flex; justify-content:space-between; align-items:center; }
-  #bdlg .x, #wdlg .x { background:none; color:var(--dim); padding:2px 8px; }
-  #wdlg { width:min(640px, calc(100vw - 24px)); max-height:80vh; }
-  #wdlg .hd { display:flex; justify-content:space-between; align-items:center; }
-  #wbody { overflow:auto; max-height:60vh; margin:10px 0 14px; padding-right:6px; }
-  .rel { border-left:3px solid var(--accent); padding:2px 0 2px 12px; margin:0 0 16px; }
-  .rel h3 { margin:0; font-size:15px; } .rel h3 .meta { font-weight:400; margin-left:6px; }
-  .rel h4 { margin:8px 0 2px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--dim); }
-  .rel h4.breaking { color:var(--err); }
-  .rel ul { margin:2px 0; padding-left:18px; } .rel li { font-size:13px; line-height:1.5; }
-  .rel li a, #wall { color:var(--accent); } .rel .internal { font-size:12px; color:var(--dim); margin-top:4px; }
+  #bdlg .x { background:none; color:var(--dim); padding:2px 8px; }
   dialog select { width:100%; margin:12px 0; padding:6px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; }
   dialog .row { display:flex; gap:8px; justify-content:flex-end; }
   #ldlg input:not([type=checkbox]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; }
@@ -292,7 +286,7 @@
 <body>
 <div id="top">
 <header>
-  <h1><svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><rect x="8" y="68" width="24" height="18" rx="3" fill="#cbd5e1"/><rect x="36" y="68" width="24" height="18" rx="3" fill="#64748b"/><rect x="36" y="47" width="24" height="18" rx="3" fill="#64748b"/><rect x="64" y="68" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="47" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="26" width="24" height="18" rx="3" fill="#0D9488"/><path d="M62 18 L76 6 L90 18" fill="none" stroke="#0D9488" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Updock <span class="meta version-badge" id="ver" role="button" tabindex="0" aria-haspopup="dialog" title="What's new"></span></h1>
+  <h1><svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><rect x="8" y="68" width="24" height="18" rx="3" fill="#cbd5e1"/><rect x="36" y="68" width="24" height="18" rx="3" fill="#64748b"/><rect x="36" y="47" width="24" height="18" rx="3" fill="#64748b"/><rect x="64" y="68" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="47" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="26" width="24" height="18" rx="3" fill="#0D9488"/><path d="M62 18 L76 6 L90 18" fill="none" stroke="#0D9488" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Updock <span class="meta version-badge" id="ver" role="button" tabindex="0" aria-haspopup="dialog" data-whats-new title="What's new"></span></h1>
   <nav class="page-nav" aria-label="Sections">
     <a href="#containers" data-tab="containers">Containers</a>
     <a href="#logs" data-tab="logs">Logs</a>
@@ -460,12 +454,6 @@
   </section>
 </section>
 </main>
-<dialog id="wdlg" aria-labelledby="wtitle">
-  <div class="hd"><b id="wtitle">What's new in Updock</b><button class="x" aria-label="Close" onclick="wdlg.close()">✕</button></div>
-  <div id="wbody"></div>
-  <div class="row"><a id="wall" class="meta" target="_blank" rel="noopener" href="https://github.com/dwightmulcahy/updock/releases">All releases on GitHub</a>
-    <span style="flex:1"></span><button onclick="wdlg.close(); openBuildInfo()">Build info</button><button class="primary" onclick="wdlg.close()">Got it</button></div>
-</dialog>
 <dialog id="bdlg" aria-labelledby="btitle">
   <div class="hd"><b id="btitle">Build info</b><button class="x" aria-label="Close" onclick="bdlg.close()">✕</button></div>
   <dl class="kv" id="blist"></dl>
@@ -921,7 +909,8 @@ function cycleTheme() {
 function headerMenu(ev) {
   showMenu(ev, [
     { label: "Registry logins…", run: () => openLogins() },
-    { label: "What's new…", run: () => openWhatsNew(null) },
+    { label: "What's new…", run: () => window.WhatsNew && WhatsNew.open() },
+    { label: "Build info…", run: () => openBuildInfo() },
     { label: `Theme: ${themeName()} (change)`, run: cycleTheme },
     ...($("testmail").dataset.on ? [{ label: "Send test notifications", run: () => testEmail() }] : []),
     { label: "Download logs (.log)", run: () => downloadLogs("text") },
@@ -982,7 +971,6 @@ async function refresh() {
   try {
     const r = await fetch("/api/containers"); const d = await r.json();
     document.getElementById("ver").textContent = d.version === "dev" ? "dev" : `v${d.version}`;
-    maybeWhatsNew(d.version);
     const sc = d.schedule || {}, nx = document.getElementById("next");
     nx.textContent = d.next_run
       ? `Next ${d.auto_update ? "update" : "check"}: ${new Date(d.next_run*1000).toLocaleString([], {dateStyle: "short", timeStyle: "short"})}` : "Schedule off";
@@ -1282,7 +1270,7 @@ async function loadSelf() {
     : `${s.image} — ${s.update_available ? `newer image available${s.latest && s.latest.version ? ` (${s.latest.version})` : ""}` : s.last_check ? "up to date" : "not checked yet"}. ${last}${s.error ? ` Not started: ${s.error}` : ""}`;
   $("self-go").hidden = !(s.found && s.update_available && !s.in_progress);
   $("ver").classList.toggle("has-update", !!s.update_available);
-  $("ver").title = s.update_available ? "A newer Updock is available (About tab)" : "Build info";
+  $("ver").title = s.update_available ? "What's new · a newer Updock is available (About tab)" : "What's new";
   return s;
 }
 async function selfCheck() {
@@ -1464,9 +1452,8 @@ function copyBuildInfo() {
   const text = [...$("blist").querySelectorAll("dt")].map(dt => `${dt.textContent}: ${dt.nextElementSibling.textContent}`).join("\n");
   navigator.clipboard?.writeText(text).then(() => { $("bcopy").textContent = "Copied"; }).catch(() => {});
 }
-// the version badge opens the release notes (like the other apps); Build info is one click on
-$("ver").addEventListener("click", () => openWhatsNew(null));
-$("ver").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWhatsNew(null); } });
+// the version badge opens the release notes (data-whats-new → /whats-new.js, click + Enter/Space);
+// Build info is under the header ··· menu and the About tab
 $("bdlg").addEventListener("click", e => { if (e.target === $("bdlg")) $("bdlg").close(); });
 
 // ---- skipping a cooldown: confirm, plus the admin password when one is set ----
@@ -1641,40 +1628,6 @@ async function sendDelete() {
   OPEN.delete(DEL_NAME); $("ddlg").close(); setTimeout(refresh, 300);
 }
 
-// ---- "What's new": release notes since the version this browser last saw ----
-const SEEN_KEY = "updock.seenVersion";
-function vkey(v) { return String(v || "").replace(/^v/, "").split("-")[0].split(".").map(n => parseInt(n, 10) || 0); }
-function vless(a, b) { const x = vkey(a), y = vkey(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; }
-let WN_CHECKED = false;
-function maybeWhatsNew(version) {
-  if (WN_CHECKED || !version || version === "dev") return;
-  WN_CHECKED = true;
-  let seen = null;
-  try { seen = localStorage.getItem(SEEN_KEY); localStorage.setItem(SEEN_KEY, version); } catch (e) { return; }
-  // first visit: nothing to compare with; after an upgrade: show what changed since then
-  if (seen && vless(seen, version)) openWhatsNew(seen);
-}
-function relItem(text, repo) {
-  const t = esc(text);
-  return repo ? t.replace(/\(#(\d+)\)/g, (m, n) => `(<a href="https://github.com/${esc(repo)}/pull/${n}" target="_blank" rel="noopener">#${n}</a>)`) : t;
-}
-async function openWhatsNew(since) {
-  let d;
-  try { const r = await fetch(`/api/changelog${since ? `?since=${encodeURIComponent(since)}` : ""}`); d = await r.json(); }
-  catch (e) { return; }
-  if (since && !(d.releases || []).length) return;  // nothing bundled for these versions
-  $("wtitle").textContent = since ? `What's new since v${since.replace(/^v/, "")}` : "What's new in Updock";
-  const repo = d.repository || "";
-  if (repo) $("wall").href = `https://github.com/${repo}/releases`;
-  $("wbody").innerHTML = !d.available ? `<p class="meta">Release notes aren't included in this build (development image). See the releases on GitHub.</p>` :
-    (d.releases || []).map(r => `<div class="rel"><h3>v${esc(r.version)}${r.date ? `<span class="meta">${esc(r.date)}</span>` : ""}</h3>` +
-      ((r.sections || []).map(sec => `<h4 class="${sec.type === "breaking" ? "breaking" : ""}">${esc(sec.title)}</h4><ul>` +
-        sec.items.map(it => `<li>${relItem(it.text, repo)}</li>`).join("") + "</ul>").join("") ||
-        `<p class="meta">No user-facing changes.</p>`) +
-      (r.internal ? `<div class="internal">+ ${r.internal} internal change${r.internal === 1 ? "" : "s"} (build, tests, docs)</div>` : "") + "</div>").join("");
-  $("wdlg").showModal();
-}
-$("wdlg").addEventListener("click", e => { if (e.target === $("wdlg")) $("wdlg").close(); });
 </script>
 </body>
 </html>

@@ -840,6 +840,7 @@ def test_changelog_endpoint(client, monkeypatch, tmp_path):
     assert [r["version"] for r in d["releases"]] == ["0.8.0", "0.7.0"] and d["repository"] == "me/updock"
     assert len(client.get("/api/changelog").json()["releases"]) == 5
     assert len(client.get("/api/changelog?since=garbage").json()["releases"]) == 5
+    assert len(client.get("/api/changelog?all=1").json()["releases"]) == 6  # for whats-new.js
     f.write_text("{not json")
     assert client.get("/api/changelog").json()["available"] is False
     assert main._version_key("1.2.3-rc1") == (1, 2, 3) and main._version_key("x") is None
@@ -1125,3 +1126,12 @@ def test_container_schedule_endpoint(client, up, monkeypatch, caplog):
     up.set_schedule.side_effect = DockerError(404, "no such container")
     r = client.post("/api/containers/nope/schedule", headers=h, json={"schedule": "", "password": "s3cret"})
     assert r.status_code == 404
+
+
+def test_whats_new_script_and_badge(client):
+    r = client.get("/whats-new.js")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
+    assert "[data-whats-new]" in r.text
+    page = client.get("/").text
+    assert '<script src="/whats-new.js" data-src="/api/changelog?all=1" data-key="updock.seenVersion" defer>' in page
+    assert 'id="ver" role="button" tabindex="0" aria-haspopup="dialog" data-whats-new' in page
