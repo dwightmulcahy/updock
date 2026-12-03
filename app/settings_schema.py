@@ -15,6 +15,8 @@ SETTINGS = (
      'Time zone for the cron expression and window, e.g. America/Costa_Rica'),
     ('UPDOCK_AUTO_UPDATE', 'Schedule', 'bool', 'true',
      'false = scheduled runs only check'),
+    ('UPDOCK_CHECK_ON_START', 'Schedule', 'bool', 'true',
+     'Check a container for a newer image as soon as it starts (new or recreated; plain restarts are skipped)'),
     ('UPDOCK_RUN_ON_START', 'Schedule', 'bool', 'false',
      'Run once at startup'),
     # Which containers

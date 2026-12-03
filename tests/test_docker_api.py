@@ -466,3 +466,14 @@ def test_remove_with_volumes(mock_docker):
     assert dict(s["requests"][-1].url.params) == {"force": "1", "v": "1"}
     d.remove("abc")
     assert dict(s["requests"][-1].url.params) == {"force": "1", "v": "0"}
+
+
+def test_events_stream(mock_docker):
+    d, state = mock_docker
+    lines = b'{"id": "c1", "Action": "start"}\n\n{"id": "c2", "Action": "start"}\n'
+    state["handler"] = lambda req: httpx.Response(200, content=lines)
+    assert [e["id"] for e in d.events({"type": ["container"]})] == ["c1", "c2"]
+    assert json.loads(state["requests"][-1].url.params["filters"]) == {"type": ["container"]}
+    state["handler"] = lambda req: httpx.Response(403, text="forbidden")
+    with pytest.raises(DockerError):
+        list(d.events({}))

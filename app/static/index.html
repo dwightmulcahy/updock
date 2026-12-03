@@ -1431,6 +1431,7 @@ async function loadAbout() {
     ["Remove old images", yn(st.cleanup)], ["Registry digest checks", yn(st.digest_check)],
     ["Only labelled containers", yn(st.label_enable)], ["Include stopped", yn(st.include_stopped)],
     ["Revive stopped", yn(st.revive_stopped)],
+    ["Check when started", st.check_on_start ? (st.check_on_start === "poll" ? "yes (polling every 60s)" : "yes") : "no"],
     ["Health timeout", `${st.health_timeout}s (startup grace ${st.startup_grace}s)`],
     st.cooldown && ["Cooldown", `${st.cooldown}s`], st.allow && ["Allowed without approval", `${st.allow} updates`], ["Lifecycle hooks", yn(st.hooks)],
     st.scope && ["Scope", st.scope],

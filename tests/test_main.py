@@ -34,6 +34,7 @@ def up(monkeypatch):
     stop = main.threading.Event()
     stop.set()  # the own-schedule loop would otherwise run forever inline
     monkeypatch.setattr(main, "OWN_STOP", stop)
+    monkeypatch.setattr(main, "WATCHER", MagicMock(enabled=False))
     monkeypatch.setattr(main, "UI_PASS", "")
     monkeypatch.setattr(main, "INTERVAL", 0)
     SyncThread.started = []
@@ -133,6 +134,14 @@ def test_basic_auth(client, monkeypatch):
     assert client.get("/", headers={"Authorization": "Bearer x"}).status_code == 401
     assert client.get("/", headers={"Authorization": "Basic !!notb64"}).status_code == 401
     assert client.get("/", headers=_auth("admin", "secret")).status_code == 200
+
+
+def test_lifespan_starts_start_watcher(up, monkeypatch):
+    w = MagicMock(enabled=True)
+    monkeypatch.setattr(main, "WATCHER", w)
+    with TestClient(main.app):
+        pass
+    assert w.run in SyncThread.started
 
 
 def test_lifespan_starts_scheduler(up, monkeypatch):
@@ -639,7 +648,12 @@ def test_about(client, up, monkeypatch):
     assert a["engine"] == {"version": "29.0.1", "api": "1.52", "os": "linux", "arch": "amd64"}
     assert a["docker_host"] == "tcp://socket-proxy:2375"  # credentials never shown
     assert a["auth"] == "password" and a["settings"]["health_timeout"] == 120
-    assert a["settings"]["allow"] == "minor"
+    assert a["settings"]["allow"] == "minor" and a["settings"]["check_on_start"] is None
+    monkeypatch.setattr(main, "WATCHER", MagicMock(enabled=True, mode="poll"))
+    a = client.get("/api/about", headers=_auth("admin", "x")).json()
+    assert a["settings"]["check_on_start"] == "poll"
+    main.WATCHER.mode = None
+    assert client.get("/api/about", headers=_auth("admin", "x")).json()["settings"]["check_on_start"] == "on"
     up.d.version.side_effect = RuntimeError("proxy says no")
     monkeypatch.setenv("DOCKER_HOST", "unix")
     a = client.get("/api/about", headers=_auth("admin", "x")).json()
