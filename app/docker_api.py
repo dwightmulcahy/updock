@@ -206,6 +206,17 @@ class Docker:
     def containers(self, all=False):
         return self._req("GET", "/containers/json", params={"all": int(all)})
 
+    def events(self, filters):
+        """Docker's event stream (GET /events), one decoded event at a time; blocks."""
+        with self.c.stream("GET", "/events", params={"filters": json.dumps(filters)},
+                           timeout=httpx.Timeout(10, read=None)) as r:
+            if r.status_code >= 400:
+                r.read()
+                raise http_error(r, r.text)
+            for line in r.iter_lines():
+                if line.strip():
+                    yield json.loads(line)
+
     def inspect(self, cid):
         return self._req("GET", f"/containers/{quote(cid)}/json")
 

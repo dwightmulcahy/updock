@@ -41,6 +41,7 @@ from .selfupdate import SelfUpdateError, SelfUpdater
 from .store import Store
 from .units import parse_size, parse_threshold
 from .updater import Updater, protected_message
+from .watcher import StartWatcher
 
 # Settings saved from the Settings tab take effect at the next start (see envfile.py)
 ENV_FILE = os.getenv("UPDOCK_ENV_FILE", "").strip()
@@ -179,6 +180,7 @@ HEALTH = HealthMonitor(
     history_seconds=parse_duration(os.getenv("UPDOCK_HEALTH_HISTORY", "7d")))
 SELF = SelfUpdater(up.d, up, NOTIFIER, data_dir=STORE.dir if STORE else None, version=VERSION,
                    allowed=env_bool("UPDOCK_ALLOW_SELF_UPDATE", False))
+WATCHER = StartWatcher(up, env_bool("UPDOCK_CHECK_ON_START", True))
 PUBLIC_API = env_bool("UPDOCK_PUBLIC_API", False)
 ALLOWED_ORIGINS = {o.strip().rstrip("/") for o in os.getenv("UPDOCK_ALLOWED_ORIGINS", "").split(",")
                    if o.strip()}
@@ -285,6 +287,8 @@ async def lifespan(_):
             f", maintenance window {WINDOW}" if WINDOW else "", extra={"event": "run"})
         threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=own_scheduler, daemon=True).start()
+    if WATCHER.enabled:
+        threading.Thread(target=WATCHER.run, daemon=True).start()
     if HEALTH.enabled:
         logging.getLogger("updock").info(
             "health monitor: every %ss, notify after %s failures%s", HEALTH.interval,
@@ -882,6 +886,7 @@ def about(request):
             "revive_stopped": up.revive_stopped, "health_timeout": up.health_timeout,
             "startup_grace": up.startup_grace, "cooldown": up.cooldown, "hooks": up.hooks,
             "scope": up.scope, "allow": up.allow,
+            "check_on_start": (WATCHER.mode or "on") if WATCHER.enabled else None,
             "insecure_registries": sorted(getattr(up.registry, "insecure", ()) or ()),
             "health_monitor": HEALTH.interval or None, "self_update": SELF.allowed,
             "public_api": PUBLIC_API},

@@ -17,6 +17,7 @@ Values are trimmed (trailing spaces or a Windows line ending in an env file are 
 | `UPDOCK_INCLUDE_IMAGES` / `UPDOCK_EXCLUDE_IMAGES` | empty | Only / never manage containers whose image matches (globs) |
 | `UPDOCK_SCOPE` | empty | Manage only containers labelled `updock.scope=<this>`; empty = only unscoped ones |
 | `UPDOCK_LABEL_ENABLE` | `false` | `true` = only containers with label `updock.enable=true` |
+| `UPDOCK_CHECK_ON_START` | `true` | Check a container as soon as it starts, when it's new or was recreated (plain restarts and Updock's own recreates are skipped). Uses Docker's event stream (allowed by the socket proxy's default `EVENTS=1`), else polls the container list every 60 s |
 | `UPDOCK_RUN_ON_START` | `false` | Run once at startup |
 | `UPDOCK_USER` / `UPDOCK_PASSWORD` | `admin` / empty | Basic auth; empty password disables auth. Prefer `UPDOCK_PASSWORD_FILE` (see [Secrets](security.md#secrets)) |
 | `UPDOCK_DISK_MAX` | empty | Image storage limit (`40GB`, `20GiB`); at/over it scheduled runs only check |

@@ -26,6 +26,7 @@ ENABLE_LABEL = "updock.enable"
 COOLDOWN_LABEL = "updock.cooldown"
 ALLOW_LABEL = "updock.allow"
 SCHEDULE_LABEL = "updock.schedule"
+BACKGROUND_WAIT = 60  # seconds a request waits for a check-on-start of the same container
 SCOPE_LABEL = "updock.scope"
 MONITOR_ONLY_LABEL = "updock.monitor-only"
 REVIVE_LABEL = "updock.revive"
@@ -268,6 +269,7 @@ class Updater:
         self.run = None        # the scheduled/bulk run in progress, if any
         self.queue = set()     # containers still waiting in that run
         self.own_next = {}     # name -> (cron, due timestamp) for containers on their own schedule
+        self.background = set()  # containers with a check-on-start running
         self.counters = Counter()  # Prometheus counters: outcomes and runs since start
         self.last_run = {}
         self._bad_labels = set()
@@ -697,7 +699,10 @@ class Updater:
 
     def _locked(self, name, fn, notify_errors=True):
         lock = self.locks[name]
-        if not lock.acquire(blocking=False):
+        # A quick background check (a container just started) never makes a real request
+        # bounce: wait for it to finish instead.
+        waited = name in self.background and lock.acquire(timeout=BACKGROUND_WAIT)
+        if not waited and not lock.acquire(blocking=False):
             self._log("job already running; request ignored", logging.WARNING, name, "busy")
             return
         self.state[name].update(job_started=time.time(), step=None, health_until=None)
@@ -979,6 +984,15 @@ class Updater:
             return (f"cooldown: {label} is {format_duration(age)} old; "
                     f"applying after {format_duration(delay)} (in {format_duration(delay - age)})")
         return None
+
+    def background_check(self, name):
+        """check_only for a container that just started; other requests for it wait for
+        this instead of being ignored."""
+        self.background.add(name)
+        try:
+            self.check_only(name)
+        finally:
+            self.background.discard(name)
 
     def check_only(self, name, scheduled=False):
         def job():
