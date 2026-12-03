@@ -42,7 +42,7 @@ class StartWatcher:
         if entry is None or not up.eligible(entry):
             return False
         up._log("started: checking for a newer image", container=name, event="check")
-        up.check_only(name)
+        up.background_check(name)
         return True
 
     def follow(self):

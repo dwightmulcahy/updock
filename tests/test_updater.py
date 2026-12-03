@@ -2585,3 +2585,35 @@ def test_admin_cooldown_exemption_beats_label_and_global(fake):
     assert u.cooldown_for("web", ctr) == 7 * 86400 and u.logs[-1]["msg"] == "cooldown on again"
     with pytest.raises(Exception):
         u.skip_cooldown("nope", True)
+
+
+def test_requests_wait_for_a_background_check_instead_of_bouncing(fake, monkeypatch):
+    import threading as th
+
+    from app import updater as updmod
+    fake.add(make_ctr())
+    u = Updater(fake)
+    release, inside = th.Event(), th.Event()
+    real_check = u.check
+
+    def slow_check(name):
+        inside.set()
+        release.wait(5)
+        return real_check(name)
+    monkeypatch.setattr(u, "check", slow_check)
+    t = th.Thread(target=u.background_check, args=("web",))
+    t.start()
+    inside.wait(5)
+    assert u.background == {"web"}
+    monkeypatch.setattr(u, "check", real_check)
+    th.Timer(0.2, release.set).start()
+    u.check_only("web")  # waits for the background check, then runs
+    t.join(5)
+    assert not any(e["event"] == "busy" for e in u.logs)
+    assert len([e for e in u.logs if e["container"] == "web" and e["msg"] == "up to date"]) == 2
+    assert u.background == set()
+    monkeypatch.setattr(updmod, "BACKGROUND_WAIT", 0.05)  # a stuck check: the request gives up
+    u.background.add("web")
+    with u.locks["web"]:
+        u.check_only("web")
+    assert u.logs[-1]["msg"] == "job already running; request ignored"

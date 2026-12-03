@@ -39,7 +39,7 @@ def test_only_new_or_recreated_containers_are_checked(up):
     assert w.started("db", "b2") is False             # part of a run
     with up.locks["new"]:
         assert w.started("new", "n2") is False        # Updock is updating it
-    assert [c.args for c in up.check_only.call_args_list] == [("web",), ("new",)]
+    assert [c.args for c in up.background_check.call_args_list] == [("web",), ("new",)]
     assert up._log.call_args.kwargs == {"container": "new", "event": "check"}
 
 
@@ -51,7 +51,7 @@ def test_follow_events(up):
                                      {"Actor": {"ID": "b1", "Attributes": {"name": "db"}}}, {}])
     w.follow()
     assert w.mode == "events"
-    up.check_only.assert_called_once_with("new")
+    up.background_check.assert_called_once_with("new")
     up.d.events.assert_called_once_with({"type": ["container"], "event": ["start"]})
 
 
@@ -82,7 +82,7 @@ def test_run_after_events_end_rescans_quickly(up, monkeypatch, caplog):
     monkeypatch.setattr(w.stop, "wait", lambda t: waits.append(t) or True)
     w.run()
     assert waits == [5] and "can't list containers: no docker" in caplog.text
-    up.check_only.assert_called_once_with("web")
+    up.background_check.assert_called_once_with("web")
 
 
 def test_disabled_does_nothing(up):
@@ -94,7 +94,7 @@ def test_follow_empty_stream(up):
     w = StartWatcher(up)
     up.d.events.return_value = iter([])
     w.follow()
-    assert w.mode is None and not up.check_only.called
+    assert w.mode is None and not up.background_check.called
 
 
 def test_run_returns_when_stopped(up):
