@@ -557,3 +557,31 @@ def test_admin_can_exempt_a_container_from_the_cooldown(page, up, monkeypatch):
     page.get_by_role("button", name="Use the cooldown again").click()
     expect(r.locator(".badge", has_text="no cooldown")).to_have_count(0)
     expect(r.locator(".sicon.cool")).to_be_visible()
+
+
+def test_admin_sets_a_per_container_schedule(page, up, monkeypatch):
+    from app import main
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    page.context.set_extra_http_headers({"Authorization": "Basic YWRtaW46czNjcmV0"})
+    page.reload()
+    r = row(page, "web")
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Schedule…").click()
+    expect(page.locator("#schcurrent")).to_have_text("Uses the global schedule.")
+    page.fill("#schcron", "61 * * * *")
+    page.fill("#schpass", "s3cret")
+    page.click("#schgo")
+    expect(page.locator("#schmsg")).to_contain_text("invalid cron expression")
+    page.fill("#schcron", "0 2 * * 0")
+    page.click("#schgo")
+    expect(page.locator("#schdlg")).to_be_hidden()
+    badge = r.locator(".badge", has_text="own schedule")
+    expect(badge).to_have_attribute("title", re.compile(r"cron 0 2 \* \* 0 \(set in the UI\)"))
+    assert up.state["web"]["schedule_override"] == "0 2 * * 0"
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Schedule…").click()
+    expect(page.locator("#schcron")).to_have_value("0 2 * * 0")
+    page.fill("#schcron", "")
+    page.fill("#schpass", "s3cret")
+    page.click("#schgo")
+    expect(badge).to_have_count(0)

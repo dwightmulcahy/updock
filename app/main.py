@@ -30,7 +30,7 @@ from . import events as eventsmod
 from . import logs as logmod
 from . import metrics as metricsmod
 from .config import clean_env, load_env, warn_unknown
-from .docker_api import Docker, normalize_registry
+from .docker_api import Docker, DockerError, normalize_registry
 from .events import EventHub
 from .health import HealthMonitor
 from .logins import RegistryLogins, display_host
@@ -212,7 +212,43 @@ def scheduled_run():
         logging.getLogger("updock").info(
             "outside maintenance window %s: checking only", WINDOW, extra={"event": "run"})
         update = False
-    up.run_all(update)
+    up.run_all(update, skip_own_schedule=True)
+
+
+def own_schedule_tick(now_ts):
+    """Run the containers on their own schedule that are due. Their cron time is their
+    window, so UPDOCK_WINDOW doesn't apply; UPDOCK_AUTO_UPDATE and pinning still do."""
+    log = logging.getLogger("updock")
+    own = up.own_schedules()
+    for name in set(up.own_next) - set(own):
+        up.own_next.pop(name)
+    now = datetime.fromtimestamp(now_ts, TZ)
+    for name, (info, labels) in own.items():
+        due = up.own_next.get(name)
+        nxt = Cron(info["cron"]).next(now).timestamp()
+        if not due or due[0] != info["cron"]:
+            up.own_next[name] = (info["cron"], nxt)
+            continue
+        if now_ts < due[1]:
+            continue
+        up.own_next[name] = (info["cron"], nxt)
+        log.info("own schedule '%s' due", info["cron"], extra={"container": name, "event": "schedule"})
+        if AUTO_UPDATE and not up.monitor_only(name, labels):
+            up.update(name, scheduled=True)
+        else:
+            up.check_only(name, scheduled=True)
+
+
+OWN_STOP = threading.Event()
+
+
+def own_scheduler():
+    while not OWN_STOP.wait(30):  # an Event, not time.sleep: tests patch sleep away
+        try:
+            own_schedule_tick(time.time())
+        except Exception as e:
+            logging.getLogger("updock").exception("own-schedule run failed: %s", e,
+                                                  extra={"event": "schedule"})
 
 
 def _safe_run():
@@ -248,6 +284,7 @@ async def lifespan(_):
             "auto-update" if AUTO_UPDATE else "check only",
             f", maintenance window {WINDOW}" if WINDOW else "", extra={"event": "run"})
         threading.Thread(target=scheduler, daemon=True).start()
+    threading.Thread(target=own_scheduler, daemon=True).start()
     if HEALTH.enabled:
         logging.getLogger("updock").info(
             "health monitor: every %ss, notify after %s failures%s", HEALTH.interval,
@@ -601,6 +638,23 @@ def version_policy(request):
     except Exception as e:
         raise HTTPException(404, f"no container {name!r}: {e}")
     return up.set_version_policy(name, data["policy"])
+
+
+@route("/api/containers/{name}/schedule", "POST")
+def container_schedule(request):
+    """Give a container its own cron schedule ("" = back to the label / global one)."""
+    name = request.path_params["name"]
+    data = body(request, {"schedule": (str, ...), "password": (str, "")}, optional=False)
+    require_admin(request, data["password"], name, "schedule change")
+    try:
+        if data["schedule"].strip():
+            Cron(data["schedule"])
+    except ValueError as e:
+        raise HTTPException(422, f"invalid cron expression: {e}")
+    try:
+        return up.set_schedule(name, data["schedule"])
+    except DockerError as e:
+        raise HTTPException(404, f"no container {name!r}: {e}")
 
 
 @route("/api/containers/{name}/update", "POST")
