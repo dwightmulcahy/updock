@@ -529,6 +529,11 @@ def index(request):
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
+@route("/whats-new.js", "GET")
+def whats_new_js(request):
+    return FileResponse(Path(__file__).parent / "static" / "whats-new.js", media_type="text/javascript")
+
+
 def with_health(rows):
     if HEALTH.enabled:
         for r in rows:
@@ -849,15 +854,17 @@ def _version_key(v):
 
 @route("/api/changelog", "GET")
 def changelog(request):
-    """Release notes bundled into the image. `since=0.5.0`: only newer versions (for the
-    "What's new" dialog after an upgrade); without it, the latest five."""
+    """Release notes bundled into the image. `all=1`: every release (whats-new.js filters
+    and trims them itself); `since=0.5.0`: only newer versions; otherwise the latest five."""
     try:
         data = json.loads(CHANGELOG.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"current": VERSION, "available": False, "repository": "", "releases": []}
     releases = data.get("releases") or []
     since = _version_key(q_str(request, "since") or "")
-    if since:
+    if q_str(request, "all") == "1":
+        pass
+    elif since:
         releases = [r for r in releases if (_version_key(r.get("version")) or ()) > since]
     else:
         releases = releases[:5]

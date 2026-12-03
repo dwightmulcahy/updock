@@ -170,13 +170,15 @@ def test_status_icon_and_check_after_update(page, up):
     expect(row(page, "web").locator(".ver .same")).to_be_visible()
 
 
-def test_version_opens_whats_new_then_build_info(page):
+def test_version_opens_whats_new_and_menu_opens_build_info(page):
     page.click("#ver")
-    wn = page.locator("#wdlg")
+    wn = page.locator("#wn-dlg")
     expect(wn).to_be_visible()
-    expect(page.locator("#wtitle")).to_have_text("What's new in Updock")
-    wn.get_by_role("button", name="Build info").click()
+    expect(page.locator("#wn-title")).to_have_text("What's new")
+    wn.get_by_role("button", name="Got it").click()
     expect(wn).to_be_hidden()
+    page.click("header button.more")
+    page.get_by_role("button", name="Build info…").click()
     dlg = page.locator("#bdlg")
     expect(dlg).to_be_visible()
     expect(dlg.locator("#blist")).to_contain_text("Server started")
@@ -314,12 +316,12 @@ def test_whats_new_after_upgrade(page, monkeypatch, tmp_path):
     page.evaluate("localStorage.removeItem('updock.seenVersion')")
     page.reload()  # first visit: remembered, no dialog
     page.wait_for_function("localStorage.getItem('updock.seenVersion') === '0.8.0'")
-    expect(page.locator("#wdlg")).to_be_hidden()
+    expect(page.locator("#wn-dlg")).to_have_count(0)
     page.evaluate("localStorage.setItem('updock.seenVersion', '0.6.0')")
     page.reload()  # upgraded from 0.6.0
-    dlg = page.locator("#wdlg")
+    dlg = page.locator("#wn-dlg")
     expect(dlg).to_be_visible()
-    expect(page.locator("#wtitle")).to_have_text("What's new since v0.6.0")
+    expect(page.locator("#wn-title")).to_have_text("What's new since v0.6.0")
     expect(dlg).to_contain_text("richer HTML emails")
     expect(dlg).to_contain_text("stop autofill")
     expect(dlg).not_to_contain_text("v0.6.0 2026")
@@ -327,10 +329,11 @@ def test_whats_new_after_upgrade(page, monkeypatch, tmp_path):
     expect(dlg).to_contain_text("+ 3 internal changes")
     page.get_by_role("button", name="Got it").click()
     page.reload()  # seen now: no dialog again
-    expect(page.locator("#wdlg")).to_be_hidden()
+    page.wait_for_function("localStorage.getItem('updock.seenVersion') === '0.8.0'")
+    expect(page.locator("#wn-dlg")).to_have_count(0)
     page.click("header button.more")
     page.get_by_role("button", name="What's new…").click()
-    expect(page.locator("#wtitle")).to_have_text("What's new in Updock")
+    expect(page.locator("#wn-title")).to_have_text("What's new")
 
 
 def test_select_rows_and_check_selected(page, up):
