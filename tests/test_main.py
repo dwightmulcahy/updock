@@ -31,6 +31,9 @@ def up(monkeypatch):
     m.protected.return_value = False
     monkeypatch.setattr(main, "up", m)
     monkeypatch.setattr(main.threading, "Thread", SyncThread)
+    stop = main.threading.Event()
+    stop.set()  # the own-schedule loop would otherwise run forever inline
+    monkeypatch.setattr(main, "OWN_STOP", stop)
     monkeypatch.setattr(main, "UI_PASS", "")
     monkeypatch.setattr(main, "INTERVAL", 0)
     SyncThread.started = []
@@ -137,7 +140,7 @@ def test_lifespan_starts_scheduler(up, monkeypatch):
     monkeypatch.setattr(main, "scheduler", lambda: None)
     with TestClient(main.app):
         pass
-    assert len(SyncThread.started) == 1
+    assert SyncThread.started[1:] == [main.own_scheduler] and len(SyncThread.started) == 2
 
 
 class StopLoop(BaseException):
@@ -189,7 +192,7 @@ def test_scheduler_interval_naps_in_chunks(up, monkeypatch):
 def test_scheduler_run_on_start(up, monkeypatch):
     _run_scheduler(monkeypatch, runs=1, run_on_start="true")
     assert up.run_all.call_count == 1
-    up.run_all.assert_called_with(main.AUTO_UPDATE)
+    up.run_all.assert_called_with(main.AUTO_UPDATE, skip_own_schedule=True)
 
 
 def test_scheduler_survives_errors(up, monkeypatch):
@@ -217,14 +220,14 @@ def test_scheduled_run_window(up, monkeypatch):
     hour = __import__("datetime").datetime.now(UTC).hour
     monkeypatch.setattr(main, "WINDOW", Window(f"{hour:02d}:00-{(hour + 1) % 24:02d}:00"))
     main.scheduled_run()
-    up.run_all.assert_called_with(True)
+    up.run_all.assert_called_with(True, skip_own_schedule=True)
     monkeypatch.setattr(main, "WINDOW", Window(f"{(hour + 2) % 24:02d}:00-{(hour + 3) % 24:02d}:00"))
     main.scheduled_run()
-    up.run_all.assert_called_with(False)
+    up.run_all.assert_called_with(False, skip_own_schedule=True)
     monkeypatch.setattr(main, "AUTO_UPDATE", False)
     monkeypatch.setattr(main, "WINDOW", None)
     main.scheduled_run()
-    up.run_all.assert_called_with(False)
+    up.run_all.assert_called_with(False, skip_own_schedule=True)
 
 
 def test_schedule_info_and_tz(monkeypatch):
@@ -248,7 +251,7 @@ def test_lifespan_logs_cron(up, monkeypatch):
     monkeypatch.setattr(main, "scheduler", lambda: None)
     with TestClient(main.app):
         pass
-    assert len(SyncThread.started) == 1
+    assert SyncThread.started[1:] == [main.own_scheduler] and len(SyncThread.started) == 2
 
 
 def test_tags_endpoint(client, up):
@@ -906,7 +909,7 @@ def test_lifespan_starts_health_monitor_and_report(up, health, monkeypatch):
     up.health_timeout = 120
     with TestClient(main.app):
         pass
-    assert SyncThread.started == [health.loop] and reports == [240]
+    assert SyncThread.started == [main.own_scheduler, health.loop] and reports == [240]
 
 
 @pytest.fixture
@@ -1083,3 +1086,22 @@ def test_cooldown_exemption_needs_admin_to_turn_off(client, up, monkeypatch, cap
     up.skip_cooldown.assert_called_with("web", False)
     up.skip_cooldown.side_effect = KeyError("no such container")
     assert client.post("/api/containers/nope/cooldown", headers=h, json={"skip": False}).status_code == 404
+
+
+def test_container_schedule_endpoint(client, up, monkeypatch, caplog):
+    from app.docker_api import DockerError
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    h = _auth("admin", "s3cret")
+    r = client.post("/api/containers/web/schedule", headers=h, json={"schedule": "@daily", "password": "x"})
+    assert r.status_code == 403 and "schedule change refused" in caplog.text
+    r = client.post("/api/containers/web/schedule", headers=h, json={"schedule": "61 * * * *", "password": "s3cret"})
+    assert r.status_code == 422 and r.json()["detail"].startswith("invalid cron expression")
+    up.set_schedule.return_value = {"cron": "@daily", "source": "gui", "next": None}
+    r = client.post("/api/containers/web/schedule", headers=h, json={"schedule": "@daily", "password": "s3cret"})
+    assert r.json()["source"] == "gui"
+    up.set_schedule.assert_called_with("web", "@daily")
+    client.post("/api/containers/web/schedule", headers=h, json={"schedule": "", "password": "s3cret"})
+    up.set_schedule.assert_called_with("web", "")
+    up.set_schedule.side_effect = DockerError(404, "no such container")
+    r = client.post("/api/containers/nope/schedule", headers=h, json={"schedule": "", "password": "s3cret"})
+    assert r.status_code == 404

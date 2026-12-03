@@ -496,6 +496,19 @@
       <button class="primary danger" type="submit" id="cgo">Update anyway</button></div>
   </form>
 </dialog>
+<dialog id="schdlg" aria-labelledby="schtitle">
+  <b id="schtitle">Schedule</b>
+  <p id="schcurrent" class="meta"></p>
+  <form onsubmit="saveSchedule(event)" style="display:grid;gap:8px">
+    <label for="schcron">Own schedule (cron: minute hour day month weekday)</label>
+    <input id="schcron" placeholder="e.g. 0 2 * * 0  (empty = use the label or the global schedule)" autocomplete="off" spellcheck="false">
+    <p class="meta">At these times this container is checked, and updated when automatic updates are on. Its own times replace the maintenance window, and the global run skips it. Set in the UI, it overrides the <code>updock.schedule</code> label and survives restarts.</p>
+    <input id="schpass" type="password" placeholder="Updock admin password" autocomplete="new-password" hidden>
+    <div id="schmsg" role="status" class="meta"></div>
+    <div class="row"><button type="button" onclick="document.getElementById('schdlg').close()">Cancel</button>
+      <button id="schgo" class="primary" type="submit">Save schedule</button></div>
+  </form>
+</dialog>
 <dialog id="pdlg" aria-labelledby="ptitle">
   <b id="ptitle">Version update policy</b>
   <p id="pcurrent" class="meta"></p>
@@ -755,7 +768,8 @@ function detailRow(c) {
   const lat = c.latest ? (c.current && c.latest.id && c.latest.id === c.current.id ? '<span class="img">same as running</span>'
                          : imgCell(c.latest, "newer") + (c.latest.note ? `<div class="img">${esc(c.latest.note)}</div>` : "")
                            + (inCooldown(c) ? `<div class="img cool-note">◷ ${esc(coolText(c))}</div>` : "")) : '<span class="img">not checked yet</span>';
-  const flags = [c.skip_cooldown && "no cooldown (set by an admin in the UI): newer images are applied as soon as they are found",
+  const flags = [c.schedule && scheduleText(c.schedule),
+                 c.skip_cooldown && "no cooldown (set by an admin in the UI): newer images are applied as soon as they are found",
                  c.pinned && "pinned in the UI: scheduled runs only check it", c.monitor_only && "label updock.monitor-only: scheduled runs only check it",
                  !c.eligible && `excluded: ${c.excluded}`,
                  c.protected && "label updock.protected: only checked; never stopped, updated, rolled back or deleted",
@@ -838,6 +852,7 @@ function rowHtml(c, inGroup) {
     const st = statusText(c), open = OPEN.has(c.name);
     const badges = (c.pinned ? ' <span class="badge pinned-badge">pinned</span>' : "") +
                    (c.skip_cooldown ? ' <span class="badge pinned-badge" title="An admin turned the cooldown off for this container">no cooldown</span>' : "") +
+                   (c.schedule ? ` <span class="badge pinned-badge" title="${esc(scheduleText(c.schedule))}">own schedule</span>` : "") +
                    (c.monitor_only && !c.pinned ? ' <span class="badge pinned-badge">monitor only</span>' : "") +
                    (inCooldown(c) ? ` <span class="badge cool-badge" title="${esc(coolText(c))}">cooldown${c.cooldown.until ? ` · ${esc(leftText(c.cooldown.until - Date.now() / 1000))}` : ""}</span>` : "") +
                    (c.protected ? ' <span class="badge prot-badge" title="updock.protected=true: only checked, never stopped or updated">protected</span>' : "") +
@@ -883,6 +898,7 @@ function rowMenu(ev, name) {
     { label: "Recreate (same image)", disabled: lock, run: () => confirm(`Recreate ${name} with its current image?`) && post(`/api/containers/${n}/update?force=true`) },
     { label: "Versions…", disabled: lock, run: () => openVersions(name) },
     { label: "Version update policy…", disabled: dis, run: () => openVersionPolicy(name) },
+    { label: "Schedule…", disabled: dis, run: () => openSchedule(name) },
     ...(c.previous ? [{ label: `Roll back to ${prevLabel(c.previous)}`, disabled: lock,
         run: () => confirm(`Roll ${name} back to ${prevLabel(c.previous)}? It will be pinned so scheduled runs don't update it again.`) && post(`/api/containers/${n}/rollback`) }] : []),
     "-",
@@ -1526,6 +1542,40 @@ async function sendOverride() {
 }
 
 let POLICY_NAME = null;
+// ---- per-container schedule (label updock.schedule, or set here by an admin) ----
+let SCHED_NAME = null;
+function scheduleText(s) {
+  return `own schedule: cron ${s.cron} (${s.source === "gui" ? "set in the UI" : "updock.schedule label"})` +
+    (s.next ? `, next ${new Date(s.next * 1000).toLocaleString()}` : "");
+}
+function openSchedule(name) {
+  const c = DATA.find(x => x.name === name); if (!c) return;
+  SCHED_NAME = name;
+  $("schtitle").textContent = `Schedule: ${name}`;
+  $("schcurrent").textContent = c.schedule ? scheduleText(c.schedule)[0].toUpperCase() + scheduleText(c.schedule).slice(1)
+                                         : "Uses the global schedule.";
+  $("schcron").value = c.schedule && c.schedule.source === "gui" ? c.schedule.cron : "";
+  $("schpass").hidden = GATE !== "password"; $("schpass").required = GATE === "password";
+  $("schpass").value = ""; $("schmsg").textContent = "";
+  $("schdlg").showModal(); $("schcron").focus();
+}
+async function saveSchedule(ev) {
+  ev.preventDefault();
+  if ($("schgo").disabled) return;
+  $("schgo").disabled = true;
+  try {
+    const r = await fetch(`/api/containers/${encodeURIComponent(SCHED_NAME)}/schedule`, {
+      method: "POST", headers: {"X-Updock-Request": "1", "Content-Type": "application/json"},
+      body: JSON.stringify({schedule: $("schcron").value.trim(), password: $("schpass").value})});
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      $("schmsg").textContent = r.status === 403 || r.status === 429 ? passwordError(r, d) : d.detail || `Request failed (${r.status})`;
+      return;
+    }
+    $("schdlg").close(); await refresh();
+  } catch (e) { $("schmsg").textContent = e.message; }
+  finally { $("schgo").disabled = false; }
+}
 function openVersionPolicy(name) {
   const c = DATA.find(x => x.name === name); if (!c) return;
   POLICY_NAME = name;

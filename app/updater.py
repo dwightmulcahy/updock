@@ -16,7 +16,7 @@ from .docker_api import DockerError, registry_credentials, split_ref
 from .logs import LogBuffer
 from .notify import EmailNotifier
 from .registry import REVISION_LABELS, VERSION_LABELS, RateLimited, RegistryAuthError, RegistryError, parse_repo
-from .schedule import format_duration, parse_duration, parse_timestamp
+from .schedule import Cron, format_duration, parse_duration, parse_timestamp
 from .semver import LEVELS, SEMVER_LABEL, exceeds, jump
 from .semver import best as semver_best
 from .semver import parse as semver_parse
@@ -25,6 +25,7 @@ from .units import format_size
 ENABLE_LABEL = "updock.enable"
 COOLDOWN_LABEL = "updock.cooldown"
 ALLOW_LABEL = "updock.allow"
+SCHEDULE_LABEL = "updock.schedule"
 SCOPE_LABEL = "updock.scope"
 MONITOR_ONLY_LABEL = "updock.monitor-only"
 REVIVE_LABEL = "updock.revive"
@@ -266,6 +267,7 @@ class Updater:
         self.on_run = None     # callback(run status or None) for the UI's run banner
         self.run = None        # the scheduled/bulk run in progress, if any
         self.queue = set()     # containers still waiting in that run
+        self.own_next = {}     # name -> (cron, due timestamp) for containers on their own schedule
         self.counters = Counter()  # Prometheus counters: outcomes and runs since start
         self.last_run = {}
         self._bad_labels = set()
@@ -378,6 +380,7 @@ class Updater:
             stub = {"Config": {"Labels": c.get("Labels"), "Image": ref}, "Image": c["ImageID"],
                     "Name": name}
             row["version_policy"] = self.version_policy(name, stub)
+            row["schedule"] = self.schedule_info(name, c.get("Labels"))
             if row.get("update_available") and isinstance(row.get("latest"), dict):
                 row["cooldown"] = self.cooldown_info(name, stub)
                 row["approval"] = self.approval_info(name, stub)
@@ -470,6 +473,49 @@ class Updater:
             return {"override": None, "effective": self._level(raw, ALLOW_LABEL, name),
                     "source": "label"}
         return {"override": None, "effective": self.allow, "source": "global"}
+
+    def schedule_info(self, name, labels):
+        """The container's own schedule, {"cron", "source", "next"}: set in the UI (wins) or
+        by label updock.schedule; None = the global schedule. An invalid label is warned
+        about once and ignored."""
+        override = self.state.get(name, {}).get("schedule_override")
+        raw = str((labels or {}).get(SCHEDULE_LABEL) or "").strip()
+        expr, source = (override, "gui") if override else (raw, "label")
+        if not expr:
+            return None
+        try:
+            Cron(expr)
+        except ValueError as e:
+            key = f"{name}:schedule"
+            if key not in self._bad_labels:
+                self._bad_labels.add(key)
+                self._log(f"invalid {SCHEDULE_LABEL}={expr!r} ({e}); using the global schedule",
+                          logging.WARNING, name, "schedule")
+            return None
+        due = self.own_next.get(name)
+        return {"cron": expr, "source": source, "next": due[1] if due and due[0] == expr else None}
+
+    def set_schedule(self, name, expr):
+        """Set (cron) or clear ("") the container's own schedule from the UI."""
+        expr = (expr or "").strip()
+        if expr:
+            Cron(expr)  # ValueError for a bad expression
+        with self.locks[name]:
+            ctr = self.d.inspect(name)
+            self._set(name, schedule_override=expr or None)
+            self.own_next.pop(name, None)
+            self._log(f"own schedule set to '{expr}'" if expr else "own schedule cleared",
+                      logging.WARNING, name, "schedule")
+            return self.schedule_info(name, ctr["Config"].get("Labels"))
+
+    def own_schedules(self):
+        """{name: (schedule info, labels)} of the eligible containers on their own schedule."""
+        out = {}
+        for c in self.d.containers(all=self.include_stopped):
+            name = c["Names"][0].lstrip("/")
+            if self.eligible(c) and (info := self.schedule_info(name, c.get("Labels"))):
+                out[name] = (info, c.get("Labels"))
+        return out
 
     def set_version_policy(self, name, policy):
         if policy not in (*LEVELS, "inherit"):
@@ -1563,11 +1609,14 @@ class Updater:
         return sorted({(c.get("Labels") or {}).get(COMPOSE_PROJECT)
                        for c in self.d.containers(all=True)} - {None, ""})
 
-    def run_all(self, update=True, project=None, names=None, override_cooldown=False):
+    def run_all(self, update=True, project=None, names=None, override_cooldown=False,
+                skip_own_schedule=False):
         """Check (or update) every eligible container, Compose dependencies first.
         `project` limits the run to one Compose project, `names` to the containers
         selected in the UI (stopped ones included: they were picked by hand).
-        `override_cooldown` skips the cooldown (only offered for a selection)."""
+        `override_cooldown` skips the cooldown (only offered for a selection).
+        `skip_own_schedule` (the global scheduled run) leaves out containers that have
+        their own schedule."""
         if self.run:
             self._log("a run is already in progress; request ignored", logging.WARNING,
                       event="run")
@@ -1593,7 +1642,9 @@ class Updater:
                            if self.eligible(c) and (project is None or
                                                     (c.get("Labels") or {}).get(COMPOSE_PROJECT)
                                                     == project)
-                           and (picked is None or c["Names"][0].lstrip("/") in picked)]
+                           and (picked is None or c["Names"][0].lstrip("/") in picked)
+                           and not (skip_own_schedule and self.schedule_info(
+                               c["Names"][0].lstrip("/"), c.get("Labels")))]
                 self.queue = {c["Names"][0].lstrip("/") for c in targets}
                 self.run["total"] = len(targets)
                 self._publish_run()
