@@ -170,14 +170,22 @@ def test_status_icon_and_check_after_update(page, up):
     expect(row(page, "web").locator(".ver .same")).to_be_visible()
 
 
-def test_version_opens_build_info(page):
+def test_version_opens_whats_new_then_build_info(page):
     page.click("#ver")
+    wn = page.locator("#wdlg")
+    expect(wn).to_be_visible()
+    expect(page.locator("#wtitle")).to_have_text("What's new in Updock")
+    wn.get_by_role("button", name="Build info").click()
+    expect(wn).to_be_hidden()
     dlg = page.locator("#bdlg")
     expect(dlg).to_be_visible()
     expect(dlg.locator("#blist")).to_contain_text("Server started")
     expect(dlg.locator("#blist")).to_contain_text("Python")
     page.keyboard.press("Escape")
     expect(dlg).to_be_hidden()
+    page.focus("#ver")
+    page.keyboard.press("Enter")
+    expect(wn).to_be_visible()
 
 
 def test_project_groups_collapse_and_expand(page):

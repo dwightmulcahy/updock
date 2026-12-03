@@ -292,7 +292,7 @@
 <body>
 <div id="top">
 <header>
-  <h1><svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><rect x="8" y="68" width="24" height="18" rx="3" fill="#cbd5e1"/><rect x="36" y="68" width="24" height="18" rx="3" fill="#64748b"/><rect x="36" y="47" width="24" height="18" rx="3" fill="#64748b"/><rect x="64" y="68" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="47" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="26" width="24" height="18" rx="3" fill="#0D9488"/><path d="M62 18 L76 6 L90 18" fill="none" stroke="#0D9488" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Updock <span class="meta version-badge" id="ver" role="button" tabindex="0" aria-haspopup="dialog" title="Build info"></span></h1>
+  <h1><svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><rect x="8" y="68" width="24" height="18" rx="3" fill="#cbd5e1"/><rect x="36" y="68" width="24" height="18" rx="3" fill="#64748b"/><rect x="36" y="47" width="24" height="18" rx="3" fill="#64748b"/><rect x="64" y="68" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="47" width="24" height="18" rx="3" fill="#0D9488"/><rect x="64" y="26" width="24" height="18" rx="3" fill="#0D9488"/><path d="M62 18 L76 6 L90 18" fill="none" stroke="#0D9488" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Updock <span class="meta version-badge" id="ver" role="button" tabindex="0" aria-haspopup="dialog" title="What's new"></span></h1>
   <nav class="page-nav" aria-label="Sections">
     <a href="#containers" data-tab="containers">Containers</a>
     <a href="#logs" data-tab="logs">Logs</a>
@@ -464,7 +464,7 @@
   <div class="hd"><b id="wtitle">What's new in Updock</b><button class="x" aria-label="Close" onclick="wdlg.close()">✕</button></div>
   <div id="wbody"></div>
   <div class="row"><a id="wall" class="meta" target="_blank" rel="noopener" href="https://github.com/dwightmulcahy/updock/releases">All releases on GitHub</a>
-    <span style="flex:1"></span><button class="primary" onclick="wdlg.close()">Got it</button></div>
+    <span style="flex:1"></span><button onclick="wdlg.close(); openBuildInfo()">Build info</button><button class="primary" onclick="wdlg.close()">Got it</button></div>
 </dialog>
 <dialog id="bdlg" aria-labelledby="btitle">
   <div class="hd"><b id="btitle">Build info</b><button class="x" aria-label="Close" onclick="bdlg.close()">✕</button></div>
@@ -1464,8 +1464,9 @@ function copyBuildInfo() {
   const text = [...$("blist").querySelectorAll("dt")].map(dt => `${dt.textContent}: ${dt.nextElementSibling.textContent}`).join("\n");
   navigator.clipboard?.writeText(text).then(() => { $("bcopy").textContent = "Copied"; }).catch(() => {});
 }
-$("ver").addEventListener("click", openBuildInfo);
-$("ver").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openBuildInfo(); } });
+// the version badge opens the release notes (like the other apps); Build info is one click on
+$("ver").addEventListener("click", () => openWhatsNew(null));
+$("ver").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWhatsNew(null); } });
 $("bdlg").addEventListener("click", e => { if (e.target === $("bdlg")) $("bdlg").close(); });
 
 // ---- skipping a cooldown: confirm, plus the admin password when one is set ----
