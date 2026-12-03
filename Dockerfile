@@ -6,7 +6,12 @@
 FROM python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS build
 # Fixes released after the pinned base image. The final image is one copied layer, so
 # upgraded files don't pile up on top of the originals.
-RUN apk upgrade --no-cache && rm -rf /var/cache/apk/*
+# The floors make sure the fixes Trivy expects are really there (and change this line, so a
+# cached layer from before they were released can't be reused): raise them when a scan
+# reports a fixed version.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache --upgrade "busybox>=1.37.0-r32" "libcrypto3>=3.5.10-r0" "libssl3>=3.5.10-r0" && \
+    rm -rf /var/cache/apk/*
 COPY requirements.txt /tmp/
 # Exact versions with hashes: reproducible builds, tampered packages are rejected.
 # --no-compile: no .pyc files (~9 MB); the root filesystem is read-only at runtime, so
