@@ -1,15 +1,21 @@
-"""Email notifications. Events raised during a scheduled run are batched into one email."""
+"""Notifications: email (EmailNotifier) and notification URLs (channels.py), combined by
+Notifier. Events raised during a scheduled run are batched into one message per target."""
 import logging
 import smtplib
 import socket
 import ssl
 import threading
 import time
+from collections import Counter
 from contextlib import contextmanager
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
+import httpx
+
+from .channels import ChannelError, parse, severity, split_urls
 from .email_render import html_body, text_body, title
+from .message import headline, render
 
 log = logging.getLogger("updock")
 
@@ -82,18 +88,7 @@ class EmailNotifier:
                 self.send(items)
 
     def compose(self, items):
-        counts = {}
-        for i in items:
-            counts[i["event"]] = counts.get(i["event"], 0) + 1
-        if len(items) == 1:
-            i = items[0]
-            subject = f"[updock] {i['container'] or self.instance}: {title(i['event'])}"
-            ver = ((i.get("details") or {}).get("to") or {}).get("version")
-            if i["event"] in ("update", "available", "approval") and ver:
-                subject += f" to {ver}"
-        else:
-            parts = [f"{n} {title(e)}" for e, n in sorted(counts.items())]
-            subject = f"[updock] {self.instance}: " + ", ".join(parts)
+        subject = f"[updock] {headline(items, self.instance, title)}"
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = subject, self.sender, ", ".join(self.to)
         msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid(domain="updock")
@@ -132,3 +127,129 @@ class EmailNotifier:
         self.send([{"t": time.time(), "event": "test", "container": None,
                     "msg": "Test email from Updock. Notifications are working."}],
                   raise_errors=True)
+
+
+TEST_ITEM = {"event": "test", "container": None,
+             "msg": "Test notification from Updock. Notifications are working."}
+
+
+class Notifier:
+    """Email plus the notification URLs. Each target gets the events it asked for: email
+    and URLs without `?events=` use UPDOCK_NOTIFY_EVENTS. Sending happens in a background
+    thread (`threaded=False` in tests), so a slow service never holds up an update."""
+
+    def __init__(self, email, channels=(), invalid=0, client=None, threaded=True):
+        self.email, self.channels, self.invalid = email, list(channels), invalid
+        self.client = client or httpx.Client(timeout=10, follow_redirects=False)
+        self.threaded = threaded
+        self.counts = Counter()  # (target, "ok" | "failed") -> n
+        self._local = threading.local()
+
+    @classmethod
+    def from_env(cls, env, version=None, **kw):
+        email = EmailNotifier.from_env(env, version=version)
+        channels, invalid = [], 0
+        for n, url in enumerate(split_urls(env.get("UPDOCK_NOTIFY_URLS")), 1):
+            try:
+                channels.append(parse(url))
+            except ChannelError as e:
+                invalid += 1
+                log.error("notification URL #%d ignored: %s", n, e, extra={"event": "notify"})
+        return cls(email, channels, invalid, **kw)
+
+    # what main.py and the UI read
+    @property
+    def enabled(self):
+        return self.email.enabled or bool(self.channels)
+
+    @property
+    def to(self):
+        return self.email.to
+
+    @property
+    def events(self):
+        return self.email.events
+
+    def describe(self):
+        return {**self.email.describe(), "enabled": self.enabled, "email": self.email.enabled,
+                "channels": [{"service": c.service, "target": c.redacted,
+                              "events": sorted(c.events) if c.events is not None else None}
+                             for c in self.channels],
+                "invalid": self.invalid}
+
+    def _email_wants(self, event):
+        return self.email.enabled and (event in self.email.events or event == "test")
+
+    def _channel_wants(self, ch, event):
+        return event == "test" or ch.wants(event, self.email.events)
+
+    def wants(self, event):
+        return self._email_wants(event) or any(self._channel_wants(c, event) for c in self.channels)
+
+    def notify(self, event, container, message, details=None):
+        if not self.wants(event):
+            return
+        item = {"t": time.time(), "event": event, "container": container, "msg": message,
+                "details": details or {}}
+        batch = getattr(self._local, "batch", None)
+        if batch is not None:
+            batch.append(item)
+        else:
+            self.dispatch([item])
+
+    @contextmanager
+    def batch(self):
+        """Collect notifications raised in this thread and send them as one message each."""
+        if getattr(self._local, "batch", None) is not None:
+            yield
+            return
+        self._local.batch = items = []
+        try:
+            yield
+        finally:
+            self._local.batch = None
+            if items:
+                self.dispatch(items)
+
+    def dispatch(self, items):
+        if self.threaded:
+            threading.Thread(target=self.send_all, args=(items,), daemon=True).start()
+        else:
+            self.send_all(items)
+
+    def send_all(self, items):
+        """Send to every target that wants some of the items; returns
+        [{"target", "ok", "error"}] (errors are logged, never raised)."""
+        results = []
+        mine = [i for i in items if self._email_wants(i["event"])]
+        if mine:
+            try:
+                self.email.send(mine, raise_errors=True)
+                results.append({"target": "email", "ok": True, "error": None})
+            except Exception as e:
+                results.append({"target": "email", "ok": False, "error": str(e)})
+            self.counts["email", "ok" if results[-1]["ok"] else "failed"] += 1
+        inst, url = self.email.instance, self.email.url
+        for ch in self.channels:
+            mine = [i for i in items if self._channel_wants(ch, i["event"])]
+            if not mine:
+                continue
+            title, body = render(mine, inst, url, ch.markup)
+            try:
+                ch.send(self.client, title, body, severity(mine), mine,
+                        {"instance": inst, "url": url})
+                log.info("notified %s: %s", ch.redacted, title, extra={"event": "notify"})
+                results.append({"target": ch.redacted, "ok": True, "error": None})
+            except Exception as e:
+                err = ch.scrub(e)
+                log.error("notification to %s failed: %s", ch.redacted, err, extra={"event": "notify"})
+                results.append({"target": ch.redacted, "ok": False, "error": err})
+            self.counts[ch.service, "ok" if results[-1]["ok"] else "failed"] += 1
+        return results
+
+    def test(self):
+        """Send a test to every target, synchronously. Returns the results."""
+        if not self.enabled:
+            raise RuntimeError("no notifications are configured: set UPDOCK_SMTP_HOST and "
+                               "UPDOCK_SMTP_TO, or UPDOCK_NOTIFY_URLS")
+        return self.send_all([{**TEST_ITEM, "t": time.time(), "details": {}}])

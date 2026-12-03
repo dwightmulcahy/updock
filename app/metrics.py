@@ -28,7 +28,7 @@ class Writer:
         return "\n".join(self.lines) + "\n"
 
 
-def render(up, rows, version, commit, log_counts, health=None):
+def render(up, rows, version, commit, log_counts, health=None, notifier=None):
     """`rows` = up.list(); `log_counts` = {level: n} since start."""
     w = Writer()
     w.metric("updock_build_info", "gauge", "Updock version.",
@@ -67,6 +67,11 @@ def render(up, rows, version, commit, log_counts, health=None):
                  [({}, up.last_run["duration"])])
     w.metric("updock_log_messages_total", "counter", "Log entries by level since start.",
              [({"level": lv}, n) for lv, n in sorted(log_counts.items())])
+    counts = getattr(notifier, "counts", None)
+    if counts:
+        w.metric("updock_notify_total", "counter",
+                 "Notifications sent since start, by target (email or service) and result.",
+                 [({"channel": ch, "result": res}, n) for (ch, res), n in sorted(counts.items())])
     d = up._disk
     if d:
         w.metric("updock_docker_images_bytes", "gauge", "Docker image storage at the last check.",

@@ -158,3 +158,108 @@ def test_from_env_defaults_and_values():
 def test_default_factories_are_smtplib():
     n = EmailNotifier()
     assert n._smtp is smtplib.SMTP and n._smtp_ssl is smtplib.SMTP_SSL
+
+
+# ---------- Notifier: email + notification URLs ----------
+
+import json  # noqa: E402
+
+import httpx  # noqa: E402
+
+from app import notify  # noqa: E402
+from app.notify import Notifier  # noqa: E402
+
+
+def mails():
+    return [m for i in FakeSMTP.instances for m in i.sent]
+
+
+def make_notifier(urls="", smtp=False, events=None, transport=None, threaded=False):
+    env = {"UPDOCK_NOTIFY_URLS": urls, "UPDOCK_INSTANCE": "nas", "UPDOCK_URL": "https://u.lan"}
+    if smtp:
+        env.update(UPDOCK_SMTP_HOST="smtp", UPDOCK_SMTP_TO="a@x.io")
+    if events:
+        env["UPDOCK_NOTIFY_EVENTS"] = events
+    seen = []
+
+    def handler(req):
+        seen.append(req)
+        return (transport or (lambda r: httpx.Response(200)))(req)
+    n = Notifier.from_env(env, client=httpx.Client(transport=httpx.MockTransport(handler)),
+                          threaded=threaded)
+    n.email._smtp = FakeSMTP
+    return n, seen
+
+
+def test_notifier_from_env_and_describe(caplog):
+    n, _ = make_notifier("ntfy://a, bogus://x discord://1/t?events=error", smtp=True)
+    assert n.enabled and n.to == ["a@x.io"] and n.invalid == 1 and len(n.channels) == 2
+    assert "notification URL #2 ignored" in caplog.text and "bogus" in caplog.text
+    d = n.describe()
+    assert d["email"] and d["channels"] == [
+        {"service": "ntfy", "target": "ntfy://ntfy.sh/a", "events": None},
+        {"service": "discord", "target": "discord://1/•••", "events": ["error"]}]
+    assert d["invalid"] == 1 and n.events == set(DEFAULT_EVENTS)
+    off, _ = make_notifier()
+    assert not off.enabled and not off.wants("update")
+    with pytest.raises(RuntimeError, match="no notifications are configured"):
+        off.test()
+
+
+def test_notifier_routes_events_per_target():
+    FakeSMTP.instances.clear()
+    n, seen = make_notifier("ntfy://all discord://1/t?events=rollback", smtp=True, events="update,rollback")
+    n.notify("deploy", "web", "deployed")         # nobody wants it
+    assert seen == [] and mails() == []
+    n.notify("update", "web", "updated", {"to": {"version": "2"}})
+    assert [str(r.url) for r in seen] == ["https://ntfy.sh/"] and len(mails()) == 1
+    assert mails()[-1]["Subject"] == "[updock] web: updated to 2"
+    n.notify("rollback", "db", "rolled back")
+    assert len(seen) == 3 and "discord.com" in str(seen[2].url)
+    assert n.counts == {("email", "ok"): 2, ("ntfy", "ok"): 2, ("discord", "ok"): 1}
+
+
+def test_notifier_batches_one_message_per_target():
+    n, seen = make_notifier("ntfy://a")
+    with n.batch():
+        n.notify("update", "web", "updated")
+        with n.batch():
+            n.notify("rollback", "db", "rolled back")
+        assert seen == []
+    assert len(seen) == 1
+    msg = json.loads(seen[0].content)
+    assert msg["title"] == "Updock · nas: 1 rolled back, 1 updated" and msg["priority"] == 4
+    assert msg["click"] == "https://u.lan"
+    with n.batch():
+        pass
+    assert len(seen) == 1
+
+
+def test_notifier_failures_logged_and_counted(caplog):
+    n, _ = make_notifier("discord://1/SECRET", transport=lambda r: httpx.Response(500, text="down"))
+    n.notify("update", "web", "updated")
+    assert "notification to discord://1/••• failed: HTTP 500: down" in caplog.text
+    assert "SECRET" not in caplog.text and n.counts[("discord", "failed")] == 1
+
+
+def test_notifier_threaded_dispatch(monkeypatch):
+    started = []
+    monkeypatch.setattr(notify.threading, "Thread", lambda target, args, daemon:
+                        type("T", (), {"start": lambda self: started.append(target(*args))})())
+    n, seen = make_notifier("ntfy://a", threaded=True)
+    n.notify("update", "web", "updated")
+    assert len(seen) == 1 and started
+
+
+def test_notifier_test_reports_every_target():
+    FakeSMTP.instances.clear()
+    n, seen = make_notifier("ntfy://a discord://1/t?events=error", smtp=True)
+    res = n.test()
+    assert [r["target"] for r in res] == ["email", "ntfy://ntfy.sh/a", "discord://1/•••"]
+    assert all(r["ok"] for r in res) and len(seen) == 2  # test goes to every URL
+    FakeSMTP.fail = OSError("refused")
+    try:
+        res = n.test()
+    finally:
+        FakeSMTP.fail = None
+    assert res[0]["ok"] is False and res[0]["error"]

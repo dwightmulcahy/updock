@@ -61,3 +61,14 @@ def test_render_minimal(fake):
 def test_label_escaping():
     assert metrics._labels({"a": 'x"y\\z\nw'}) == '{a="x\\"y\\\\z\\nw"}'
     assert metrics._labels({}) == ""
+
+
+def test_notify_counters(fake):
+    from collections import Counter
+    u = Updater(fake)
+    n = type("N", (), {"counts": Counter({("email", "ok"): 3, ("ntfy", "failed"): 1})})()
+    text = metrics.render(u, u.list(), "dev", "", {}, notifier=n)
+    assert 'updock_notify_total{channel="email",result="ok"} 3' in text
+    assert 'updock_notify_total{channel="ntfy",result="failed"} 1' in text
+    assert "updock_notify_total" not in metrics.render(u, u.list(), "dev", "", {},
+                                                        notifier=type("E", (), {"counts": Counter()})())

@@ -22,7 +22,7 @@
 | Image storage vs. limits | `GET /api/disk` |
 | Registry logins (list / add `{host,username,password}` / remove) | `GET`, `POST /api/registries`, `DELETE /api/registries/{host}` |
 | Live events (SSE: `state`, `log`) | `GET /api/events` |
-| Email settings / send test email | `GET /api/notify`, `POST /api/notify/test` |
+| Notification settings / send a test to every target | `GET /api/notify`, `POST /api/notify/test` (returns one result per target; 502 if none got through) |
 
 Webhook example (e.g. from CI after pushing an image), with an API token so scripts don't need the UI password:
 ```sh
@@ -35,7 +35,7 @@ curl -H "Authorization: Bearer $UPDOCK_API_TOKEN" -X POST http://host:8080/api/c
 
 ## Monitoring
 
-`GET /metrics` serves Prometheus metrics: containers by state, monitored/pinned counts, per-container `update_available`, status and last check/update times, outcome counters (`updock_results_total{result="updated|recreated|rolled_back|failed|check_failed|skipped|cooldown|protected|rate_limited"}`), runs and run failures, last run time/duration, log messages by level, image storage vs. limits, build info, and with the health monitor on `updock_container_unhealthy{container}` and `updock_health_restarts_total`. It uses the UI login (Prometheus `basic_auth`) unless `UPDOCK_METRICS_PUBLIC=true`.
+`GET /metrics` serves Prometheus metrics: containers by state, monitored/pinned counts, per-container `update_available`, status and last check/update times, outcome counters (`updock_results_total{result="updated|recreated|rolled_back|failed|check_failed|skipped|cooldown|protected|rate_limited"}`), runs and run failures, last run time/duration, log messages by level, image storage vs. limits, build info, notifications sent by target and result (`updock_notify_total{channel,result}`), and with the health monitor on `updock_container_unhealthy{container}` and `updock_health_restarts_total`. It uses the UI login (Prometheus `basic_auth`) unless `UPDOCK_METRICS_PUBLIC=true`.
 
 Probes without auth: `/livez` (process up), `/readyz` (Docker reachable, else 503; used by the image's `HEALTHCHECK`), `/startupz` (scheduler started), plus `/health` (version).
 

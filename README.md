@@ -24,7 +24,8 @@ Watchtower-style auto-updater for Docker containers, with a web UI to check, upd
   pin / monitor-only / protected containers, maintenance windows ([configuration](docs/configuration.md)).
 - **Web UI**: live progress, per-container versions, release-note links, logs and a health tab ([UI](docs/ui.md)).
 - **Lifecycle hooks, health monitor and self-update** ([how it works](docs/how-it-works.md)).
-- **Email notifications**, Prometheus metrics and a dashboard summary API
+- **Notifications** by email, ntfy, Gotify, Discord, Slack, Mattermost, Telegram, Pushover, Matrix,
+  webhooks or any Apprise service; Prometheus metrics and a dashboard summary API
   ([notifications](docs/notifications.md), [API](docs/api.md)).
 - **Hardened**: read-only root filesystem, socket-proxy support, file-based secrets, cosign signature checks
   ([security](docs/security.md)).
@@ -62,7 +63,7 @@ For a [socket proxy](docs/socket-proxy.md) in front of the Docker socket, see [s
 | [Configuration](docs/configuration.md) | Every `UPDOCK_*` variable, choosing containers, private registries |
 | [The UI](docs/ui.md) | Containers table, tabs, logs |
 | [API and monitoring](docs/api.md) | Endpoints, API token, SSE, Prometheus, dashboard summary |
-| [Email notifications](docs/notifications.md) | SMTP settings and events |
+| [Notifications](docs/notifications.md) | Email, ntfy, Gotify, Discord, Slack, Telegram, Pushover, Matrix, webhooks, Apprise API |
 | [Security](docs/security.md) | Socket proxy, browser protection, secrets, reverse-proxy sign-in, cosign |
 | [Socket proxy guide](docs/socket-proxy.md) | Step-by-step setup and troubleshooting |
 | [Development](docs/development.md) | Tests, dependency locks, releasing |

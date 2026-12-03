@@ -585,3 +585,16 @@ def test_admin_sets_a_per_container_schedule(page, up, monkeypatch):
     page.fill("#schpass", "s3cret")
     page.click("#schgo")
     expect(badge).to_have_count(0)
+
+
+def test_about_lists_notification_urls(page, monkeypatch):
+    from app import main
+    from app.notify import Notifier
+    n = Notifier.from_env({"UPDOCK_NOTIFY_URLS": "ntfys://ntfy.lan/updock discord://12/tok?events=error bogus://x"},
+                          threaded=False)
+    monkeypatch.setattr(main, "NOTIFIER", n)
+    page.goto(page.url.split("#")[0] + "#about")
+    about = page.locator("#tab-about")
+    expect(about).to_contain_text("ntfys://ntfy.lan/updock, discord://12/••• (error)")
+    expect(about).to_contain_text("Ignored URLs")
+    expect(about).not_to_contain_text("tok?")

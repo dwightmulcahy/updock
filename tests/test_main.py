@@ -372,12 +372,18 @@ def test_notify_endpoints(client, monkeypatch):
     n = MagicMock()
     n.describe.return_value = {"enabled": True, "to": ["a@x"], "events": ["update"], "server": "h:587"}
     n.to = ["a@x"]
+    ok = {"target": "email", "ok": True, "error": None}
+    bad = {"target": "ntfy://ntfy.sh/a", "ok": False, "error": "HTTP 500: down"}
+    n.test.return_value = [ok, bad]
     monkeypatch.setattr(main, "NOTIFIER", n)
     assert client.get("/api/notify").json()["enabled"] is True
-    assert client.post("/api/notify/test").json() == {"sent": True, "to": ["a@x"]}
-    n.test.side_effect = OSError("refused")
+    assert client.post("/api/notify/test").json() == {"sent": True, "results": [ok, bad], "to": ["a@x"]}
+    n.test.return_value = [bad]
     r = client.post("/api/notify/test")
-    assert r.status_code == 502 and "refused" in r.json()["detail"]
+    assert r.status_code == 502 and "ntfy://ntfy.sh/a: HTTP 500: down" in r.json()["detail"]
+    n.test.side_effect = RuntimeError("no notifications are configured")
+    r = client.post("/api/notify/test")
+    assert r.status_code == 502 and "no notifications are configured" in r.json()["detail"]
 
 
 
