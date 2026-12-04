@@ -361,7 +361,7 @@ def test_security_headers(client, up, monkeypatch):
     r = client.get("/")
     assert r.headers["x-content-type-options"] == "nosniff"
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
-    assert "cache-control" not in r.headers
+    assert r.headers["cache-control"] == "no-cache"  # revalidated, so upgrades show at once
     assert client.get("/api/containers").headers["cache-control"] == "no-store"
     monkeypatch.setattr(main, "UI_PASS", "secret")
     r401 = client.get("/api/containers")
@@ -1161,3 +1161,10 @@ def test_lifespan_checks_self_when_found(up, monkeypatch):
     with TestClient(main.app):
         pass
     assert main.check_self in SyncThread.started
+
+
+def test_page_and_scripts_are_revalidated(client, up):
+    for path in ("/", "/whats-new.js"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+    assert client.get("/api/containers").headers["cache-control"] == "no-store"
