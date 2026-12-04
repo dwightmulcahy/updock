@@ -2618,3 +2618,11 @@ def test_requests_wait_for_a_background_check_instead_of_bouncing(fake, monkeypa
     with u.locks["web"]:
         u.check_only("web")
     assert u.logs[-1]["msg"] == "job already running; request ignored"
+
+
+@pytest.mark.parametrize("age,expected", [(3600, {"cooldown": 1}), (2 * 86400, {"update-available": 1})])
+def test_check_run_counts_cooldown_updates_as_cooldown(cup, fake, age, expected):
+    u = cup(_iso(age))
+    u.run_all(update=False)
+    assert dict(u.last_run["results"]) == expected
+    assert u.state["web"]["job"] == "update-available"  # the row keeps its job; the run counts it

@@ -960,12 +960,13 @@ function renderRun() {
   }
   if (LAST && LAST.t && Date.now() / 1000 - LAST.t < 60 && LAST.t > hideDone) {
     const r = LAST.results || {}, parts = Object.entries(r).sort((a, b) => b[1] - a[1])
-      .map(([k, n]) => `${n} ${RESULT_WORDS[k] || k.replaceAll("-", " ")}`);
+      .map(([k, n]) => `${n} ${k === "update-available" && n > 1 ? "updates available" : RESULT_WORDS[k] || k.replaceAll("-", " ")}`);
     const bad = ["error", "rolled-back", "auth-required", "unverified"].some(k => r[k]);
     bar.className = "done" + (bad ? " bad" : ""); bar.hidden = false;
     bar.innerHTML = `<span>${bad ? "⚠" : "✓"}</span><span class="rb-text">${LAST.kind === "update" ? "Update" : "Check"} finished in ${Math.round(LAST.duration)}s` +
       (LAST.total ? ` · ${LAST.total} containers${parts.length ? ": " + esc(parts.join(", ")) : ""}` : " · nothing to do") +
-      `</span>${bad ? `<button onclick="setFilter('problems')">Show problems</button>` : r["update-available"] ? `<button onclick="setFilter('updates')">Show updates</button>` : ""}` +
+      `</span>${bad ? `<button onclick="setFilter('problems')">Show problems</button>` : r["update-available"] ? `<button onclick="setFilter('updates')">Show updates</button>`
+             : r.cooldown ? `<button onclick="setFilter('cooldown')">Show cooldowns</button>` : ""}` +
       `<button class="x" title="Dismiss" onclick="hideDone=Date.now()/1000;renderRun()">✕</button>`;
     return;
   }
