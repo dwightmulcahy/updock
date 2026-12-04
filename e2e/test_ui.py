@@ -693,3 +693,18 @@ def test_updates_chip_leaves_out_cooldown(page, up, monkeypatch):
     expect(meta).not_to_contain_text("update available")
     expect(meta.locator(".g-cool")).to_have_text("1 in cooldown")
     page.locator("#group").uncheck()
+
+
+def test_check_banner_counts_cooldowns(page, up, monkeypatch):
+    from datetime import datetime, timedelta
+    _cooldown(up, monkeypatch, (datetime.now(UTC) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    up.d.ctrs.pop("private")  # needs a login: a problem would take the banner's button
+    page.reload()
+    page.locator("#btn-check-all").click()
+    bar = page.locator("#runbar")
+    expect(bar).to_contain_text("finished", timeout=10000)
+    expect(bar).to_contain_text("1 in cooldown")
+    expect(bar).not_to_contain_text("update available")
+    bar.get_by_role("button", name="Show cooldowns").click()
+    expect(page.locator("#chips .chip.on")).to_contain_text("Cooldown")
+    expect(page.locator("#rows tr.row")).to_have_count(1)

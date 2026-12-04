@@ -954,6 +954,14 @@ class Updater:
                           logging.WARNING, name, "cooldown")
             return self.cooldown
 
+    def _run_result(self, name, c):
+        """How a run counts this container: its job, except that a check which found an
+        update still in its cooldown counts as "cooldown" (as the row shows it)."""
+        job = self.state.get(name, {}).get("job") or "unknown"
+        if job == "update-available" and self.cooldown_info(name, {"Config": {"Labels": c.get("Labels")}}):
+            return "cooldown"
+        return job
+
     def _cooldown_block(self, name, ctr):
         """Why the new image may not be applied yet, or None if it may."""
         info = self.cooldown_info(name, ctr)
@@ -1681,7 +1689,7 @@ class Updater:
                     else:
                         self.check_only(name, scheduled=True)
                     self.run["done"] += 1
-                    self.run["results"][self.state.get(name, {}).get("job") or "unknown"] += 1
+                    self.run["results"][self._run_result(name, c)] += 1
         except Exception:
             self.counters["run_failures"] += 1
             raise
