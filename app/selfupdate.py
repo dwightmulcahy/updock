@@ -76,10 +76,18 @@ class SelfUpdater:
         self.name = ctr["Name"].lstrip("/")
         return ctr
 
+    def _available(self, st):
+        """update_available from the saved state, unless the "newer" version is the one now
+        running: the state is kept across restarts, so right after a self-update it still
+        says what the old Updock saw until the next check."""
+        latest = (st.get("latest") or {}).get("version")
+        same = bool(latest) and str(latest).lstrip("v") == str(self.version).lstrip("v")
+        return bool(st.get("update_available")) and not same
+
     def summary(self):
         """Is a newer Updock out? From the last check, without asking Docker (for the header)."""
         st = self.up.state.get(self.name, {}) if self.name else {}
-        avail = bool(st.get("update_available"))
+        avail = self._available(st)
         latest = (st.get("latest") or {}) if avail else {}
         return {"version": self.version, "update_available": avail,
                 "latest": latest.get("version"), "notes": latest.get("notes"),
@@ -108,7 +116,7 @@ class SelfUpdater:
         name = ctr["Name"].lstrip("/")
         st = self.up.state.get(name, {})
         out.update(name=name, image=ctr["Config"]["Image"],
-                   update_available=bool(st.get("update_available")),
+                   update_available=self._available(st),
                    latest=st.get("latest"), last_check=st.get("last_check"),
                    job=st.get("job"), message=st.get("message"))
         return out
