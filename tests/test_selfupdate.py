@@ -276,3 +276,16 @@ def test_quiet_check_notifies_once_per_version(env):
     avail = [x for x in n.sent if x[0] == "available"]
     assert len(avail) == 1 and avail[0][1] == "updock"
     assert s.summary()["update_available"] is True
+
+
+@pytest.mark.parametrize("latest", ["0.5.0", "v0.5.0"])
+def test_saved_update_for_the_running_version_is_stale(env, latest):
+    s, up, n, fake, _ = env
+    s.container()  # learns the name
+    up.state["updock"].update(update_available=True, latest={"version": latest, "notes": "x"})
+    assert s.summary()["update_available"] is False and s.summary()["latest"] is None
+    assert s.status()["update_available"] is False
+    up.state["updock"]["latest"] = {"version": "0.6.0"}
+    assert s.summary()["update_available"] is True and s.status()["update_available"] is True
+    up.state["updock"]["latest"] = {}  # digest-only change (no version label): trusted
+    assert s.summary()["update_available"] is True

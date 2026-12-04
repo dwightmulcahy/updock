@@ -983,9 +983,14 @@ setInterval(() => {  // tick timers without re-rendering
   if (!RUN && LAST && $("runbar").className.startsWith("done") && now - LAST.t >= 60) renderRun();
 }, 1000);
 
+let SERVER_VERSION = null;  // the version this page was loaded from
 async function refresh() {
   try {
     const r = await fetch("/api/containers"); const d = await r.json();
+    // Updock was upgraded (self-update or a new image) while this page was open: reload, so
+    // the page, its scripts and the bundled release notes match the version now running
+    if (SERVER_VERSION && d.version && d.version !== SERVER_VERSION) { location.reload(); return; }
+    SERVER_VERSION = SERVER_VERSION || d.version;
     document.getElementById("ver").textContent = d.version === "dev" ? "dev" : `v${d.version}`;
     const sc = d.schedule || {}, nx = document.getElementById("next");
     nx.textContent = d.next_run

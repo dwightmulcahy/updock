@@ -656,3 +656,22 @@ def test_badge_opens_whats_new_when_current(page, monkeypatch):
     page.locator("#ver").click()
     expect(page.locator("#udlg")).to_be_hidden()
     expect(page.locator("#wn-dlg")).to_be_visible()
+
+
+def test_page_reloads_when_updock_was_upgraded(page, monkeypatch):
+    import time
+
+    from app import main
+    page.evaluate("() => { window.__before_upgrade = true; }")
+    monkeypatch.setattr(main, "VERSION", "9.9.9")
+    page.evaluate("() => refresh()")  # the next refresh sees the new version
+    for _ in range(50):
+        try:
+            if page.evaluate("() => window.__before_upgrade === undefined"):
+                break
+        except Exception:  # the page is navigating
+            pass
+        time.sleep(0.2)
+    else:
+        raise AssertionError("the page did not reload")
+    expect(page.locator("#ver")).to_have_text("v9.9.9")
