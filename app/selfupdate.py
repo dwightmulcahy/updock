@@ -61,6 +61,7 @@ class SelfUpdater:
         self.clock, self.sleep = clock, sleep
         self.in_progress = False
         self.error = None
+        self.name = None  # Updock's container name, once found
 
     def container(self):
         """Updock's own container (inspect), or None if it can't be identified."""
@@ -72,7 +73,26 @@ class SelfUpdater:
             return None
         if (ctr["Config"].get("Labels") or {}).get(SELF_LABEL) != "true":
             return None
+        self.name = ctr["Name"].lstrip("/")
         return ctr
+
+    def summary(self):
+        """Is a newer Updock out? From the last check, without asking Docker (for the header)."""
+        st = self.up.state.get(self.name, {}) if self.name else {}
+        avail = bool(st.get("update_available"))
+        latest = (st.get("latest") or {}) if avail else {}
+        return {"version": self.version, "update_available": avail,
+                "latest": latest.get("version"), "notes": latest.get("notes"),
+                "last_check": st.get("last_check"), "allowed": self.allowed}
+
+    def check_quietly(self):
+        """Scheduled check of Updock's own image. It never updates Updock; a newer version
+        sends the usual `available` notification, once per version. Returns whether one
+        is available, or None if Updock's container can't be found."""
+        if self.container() is None:
+            return None
+        self.up.check_only(self.name, scheduled=True)
+        return bool(self.up.state.get(self.name, {}).get("update_available"))
 
     def result(self):
         return _read(self.path) if self.path else None

@@ -56,7 +56,9 @@ def test_containers(client):
     assert client.get("/api/containers").json() == {
         "containers": [{"name": "web"}], "next_run": None, "auto_update": True,
         "version": main.VERSION, "schedule": main.schedule_info(), "run": None, "last_run": {},
-        "user": None, "cooldown_gate": "confirm", "allow_delete": True, "self_update": False}
+        "user": None, "cooldown_gate": "confirm", "allow_delete": True, "self_update": False,
+        "updock": {"version": main.VERSION, "update_available": False, "latest": None, "notes": None,
+                   "last_check": None, "allowed": False}}
 
 
 def test_health_bypasses_auth(client, monkeypatch):
@@ -1135,3 +1137,27 @@ def test_whats_new_script_and_badge(client):
     page = client.get("/").text
     assert '<script src="/whats-new.js" data-src="/api/changelog?all=1" data-key="updock.seenVersion" defer>' in page
     assert 'id="ver" role="button" tabindex="0" aria-haspopup="dialog" data-whats-new' in page
+
+
+def test_check_self_after_runs_and_at_start(up, monkeypatch, caplog):
+    calls = []
+    monkeypatch.setattr(main.SELF, "check_quietly", lambda: calls.append("check"))
+    monkeypatch.setattr(main, "scheduled_run", lambda: calls.append("run"))
+    main._safe_run()
+    assert calls == ["run", "check"]
+    naps = []
+    monkeypatch.setattr(main.time, "sleep", naps.append)
+    main.check_self(30)
+    assert naps == [30] and calls[-1] == "check"
+    monkeypatch.setattr(main.SELF, "check_quietly", lambda: (_ for _ in ()).throw(RuntimeError("no registry")))
+    main.check_self()
+    assert "could not check for a newer Updock: no registry" in caplog.text
+
+
+def test_lifespan_checks_self_when_found(up, monkeypatch):
+    monkeypatch.setattr(main.SELF, "container", lambda: {"Name": "/updock"})
+    monkeypatch.setattr(main.SELF, "check_quietly", lambda: None)
+    monkeypatch.setattr(main, "SELF_CHECK_DELAY", 0)
+    with TestClient(main.app):
+        pass
+    assert main.check_self in SyncThread.started
