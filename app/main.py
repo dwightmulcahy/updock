@@ -497,8 +497,10 @@ async def security(request: Request, call_next):
         resp = await call_next(request)
     for k, v in SECURITY_HEADERS.items():
         resp.headers.setdefault(k, v)
-    if request.url.path.startswith("/api/"):
-        resp.headers.setdefault("Cache-Control", "no-store")
+    # API answers are never stored; the page and its scripts are revalidated on every load
+    # (ETag / Last-Modified), so after an upgrade the browser can't keep running old code
+    resp.headers.setdefault("Cache-Control",
+                            "no-store" if request.url.path.startswith("/api/") else "no-cache")
     return resp
 
 
