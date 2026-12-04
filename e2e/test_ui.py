@@ -609,3 +609,50 @@ def test_about_lists_notification_urls(page, monkeypatch):
     expect(about).to_contain_text("ntfys://ntfy.lan/updock, discord://12/••• (error)")
     expect(about).to_contain_text("Ignored URLs")
     expect(about).not_to_contain_text("tok?")
+
+
+def _updock_summary(monkeypatch, **kw):
+    from app import main
+    data = {"version": "0.11.1", "update_available": True, "latest": "0.12.0",
+            "notes": "https://github.com/dwightmulcahy/updock/releases/tag/v0.12.0",
+            "last_check": 1, "allowed": False, **kw}
+    monkeypatch.setattr(main.SELF, "summary", lambda: data)
+
+
+def test_badge_shows_newer_updock_and_command(page, monkeypatch):
+    _updock_summary(monkeypatch)
+    page.reload()
+    badge = page.locator("#ver")
+    expect(badge).to_have_class(re.compile("has-update"))
+    expect(badge).to_have_attribute("title", re.compile(r"Updock v0\.12\.0 is available \(you run v0\.11\.1\)"))
+    badge.click()
+    dlg = page.locator("#udlg")
+    expect(dlg).to_be_visible()
+    expect(page.locator("#utitle")).to_have_text("Updock v0.12.0 is available")
+    expect(page.locator("#utext")).to_contain_text("You're running v0.11.1.")
+    expect(page.locator("#utext a")).to_have_attribute("href", re.compile("releases/tag/v0.12.0"))
+    expect(page.locator("#ucode")).to_have_text("docker compose pull && docker compose up -d")
+    expect(page.locator("#ugo")).to_be_hidden()
+    expect(page.locator("#wn-dlg")).to_have_count(0)  # What's new didn't open instead
+    page.get_by_role("button", name="Recent changes").click()
+    expect(dlg).to_be_hidden()
+
+
+def test_badge_offers_self_update_when_allowed(page, monkeypatch):
+    _updock_summary(monkeypatch, allowed=True, notes=None)
+    page.reload()
+    page.locator("#ver").press("Enter")
+    expect(page.locator("#utext")).not_to_contain_text("Release notes")
+    expect(page.locator("#ucmd")).to_be_hidden()
+    page.locator("#ugo").click()
+    expect(page.locator("#sdlg")).to_be_visible()
+
+
+def test_badge_opens_whats_new_when_current(page, monkeypatch):
+    _updock_summary(monkeypatch, update_available=False, latest=None)
+    page.reload()
+    expect(page.locator("#ver")).not_to_have_class(re.compile("has-update"))
+    expect(page.locator("#ver")).to_have_attribute("title", "What's new")
+    page.locator("#ver").click()
+    expect(page.locator("#udlg")).to_be_hidden()
+    expect(page.locator("#wn-dlg")).to_be_visible()

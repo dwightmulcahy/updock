@@ -259,6 +259,22 @@ def _safe_run():
     except Exception as e:
         logging.getLogger("updock").exception("scheduled run failed: %s", e,
                                               extra={"event": "run"})
+    check_self()
+
+
+SELF_CHECK_DELAY = 30  # after start: let Docker and the network settle first
+
+
+def check_self(delay=0):
+    """Is a newer Updock out? Checked after every scheduled run and once after start, so
+    the header can say so; never updates Updock (that's self-update or docker compose)."""
+    if delay:
+        time.sleep(delay)
+    try:
+        SELF.check_quietly()
+    except Exception as e:
+        logging.getLogger("updock").warning("could not check for a newer Updock: %s", e,
+                                            extra={"event": "check"})
 
 
 def scheduler():
@@ -297,6 +313,8 @@ async def lifespan(_):
         threading.Thread(target=HEALTH.loop, daemon=True).start()
     if SELF.pending():
         SELF.report_in_background(up.health_timeout + 120)
+    if SELF.container() is not None:
+        threading.Thread(target=check_self, args=(SELF_CHECK_DELAY,), daemon=True).start()
     STARTED["done"] = True
     yield
 
@@ -544,7 +562,7 @@ def with_health(rows):
 @route("/api/containers", "GET")
 def containers(request):
     return {"containers": with_health(up.list()), "next_run": next_run["t"],
-            "auto_update": AUTO_UPDATE, "self_update": SELF.allowed,
+            "auto_update": AUTO_UPDATE, "self_update": SELF.allowed, "updock": SELF.summary(),
             "schedule": schedule_info(), "run": up.run_status(), "last_run": up.last_run,
             "version": VERSION, "user": getattr(request.state, "user", None),
             "cooldown_gate": cooldown_gate(), "allow_delete": ALLOW_DELETE}

@@ -249,3 +249,30 @@ def test_start_pulls_after_digest_check(fake, tmp_path, monkeypatch):
     monkeypatch.setattr(fake, "pull", pull)
     s = SelfUpdater(fake, up, Notifier(), data_dir=str(tmp_path), allowed=True, self_ref="updock")
     assert s.start() == "updock-self-update" and fake.pulled == "ghcr.io/me/updock:latest"
+
+
+def test_summary_and_quiet_check(env, monkeypatch):
+    s, up, n, fake, _ = env
+    assert s.summary() == {"version": "0.5.0", "update_available": False, "latest": None,
+                           "notes": None, "last_check": None, "allowed": True}
+    calls = []
+    monkeypatch.setattr(up, "check_only", lambda name, scheduled=False: (
+        calls.append((name, scheduled)),
+        up.state[name].update(update_available=True, last_check=5,
+                              latest={"version": "0.6.0", "notes": "https://x/r/v0.6.0"})))
+    assert s.check_quietly() is True and calls == [("updock", True)]
+    assert s.summary() == {"version": "0.5.0", "update_available": True, "latest": "0.6.0",
+                           "notes": "https://x/r/v0.6.0", "last_check": 5, "allowed": True}
+    s.self_ref = "missing"
+    assert s.check_quietly() is None
+
+
+def test_quiet_check_notifies_once_per_version(env):
+    s, up, n, fake, _ = env
+    up.notifier = n  # main.py gives the updater and the self-updater the same notifier
+    publish(fake)
+    s.check_quietly()
+    s.check_quietly()
+    avail = [x for x in n.sent if x[0] == "available"]
+    assert len(avail) == 1 and avail[0][1] == "updock"
+    assert s.summary()["update_available"] is True
