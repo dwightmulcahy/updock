@@ -675,3 +675,21 @@ def test_page_reloads_when_updock_was_upgraded(page, monkeypatch):
     else:
         raise AssertionError("the page did not reload")
     expect(page.locator("#ver")).to_have_text("v9.9.9")
+
+
+def test_updates_chip_leaves_out_cooldown(page, up, monkeypatch):
+    from datetime import datetime, timedelta
+    _cooldown(up, monkeypatch, (datetime.now(UTC) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    page.reload()
+    chips = page.locator("#chips")
+    expect(chips.get_by_role("button", name=re.compile("^Updates")).locator(".n")).to_have_text("0")
+    expect(chips.get_by_role("button", name=re.compile("^Cooldown")).locator(".n")).to_have_text("1")
+    chips.get_by_role("button", name=re.compile("^Updates")).click()
+    expect(page.locator("#rows tr.row")).to_have_count(0)
+    chips.get_by_role("button", name=re.compile("^All")).click()
+    page.locator("#group").check()
+    meta = page.locator(".gmeta").filter(has_text="in cooldown")
+    expect(meta).to_have_count(1)
+    expect(meta).not_to_contain_text("update available")
+    expect(meta.locator(".g-cool")).to_have_text("1 in cooldown")
+    page.locator("#group").uncheck()

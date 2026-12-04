@@ -63,6 +63,7 @@
   .sicon.ok { background:var(--ok-bg); color:var(--ok); } .sicon.up { background:var(--warn-bg); color:var(--warn); }
   .sicon.bad { background:var(--err-bg); color:var(--err); } .sicon.roll { background:var(--roll-bg); color:var(--warn); }
   .sicon.cool { background:var(--cool-bg); color:var(--cool); }
+  .gmeta .g-cool { color:var(--cool); }
   .badge.cool-badge { background:var(--cool-bg); color:var(--cool); } .cool-note { color:var(--cool); } .sicon.purple { background:var(--purple-bg); color:var(--purple); }
   .sicon.flag { background:var(--warn); color:#fff; }
   .sicon.busy { background:var(--info-bg); color:var(--accent); } .sicon .spin { margin:0; width:10px; height:10px; }
@@ -662,7 +663,7 @@ let DATA = [], OPEN = new Set();
 const PROBLEM = new Set(["error", "rolled-back", "auth-required", "rate-limited", "unverified"]);
 const FILTERS = {
   all: ["All", () => true],
-  updates: ["Updates", c => c.update_available && c.eligible],
+  updates: ["Updates", c => canUpdate(c)],
   cooldown: ["Cooldown", c => inCooldown(c)],
   problems: ["Problems", c => PROBLEM.has(c.job)],
   running: ["Running", c => c.state === "running"],
@@ -672,6 +673,8 @@ const FILTERS = {
 // ---- cooldown: a newer image that waits until it's old enough ----
 let AUTO = true;  // scheduled runs apply updates (false: they only check)
 function inCooldown(c) { return !!(c.update_available && c.eligible && c.cooldown); }
+// an update you can apply now (Updates chip, group counts); cooldown ones have their own chip
+function canUpdate(c) { return !!(c.update_available && c.eligible && !c.cooldown); }
 function leftText(sec) {
   if (sec <= 60) return "any minute now";
   const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
@@ -792,9 +795,10 @@ function detailRow(c) {
 function attention(c) {
   if (PROBLEM.has(c.job)) return 0;
   if (busy(c.job)) return 1;
-  if (c.update_available && c.eligible) return 2;
-  if (!c.eligible) return 5;
-  return c.state === "running" ? 3 : 4;
+  if (canUpdate(c)) return 2;
+  if (inCooldown(c)) return 3;
+  if (!c.eligible) return 6;
+  return c.state === "running" ? 4 : 5;
 }
 const SORTS = {
   attention: (a, b) => attention(a) - attention(b) || a.name.localeCompare(b.name),
@@ -836,16 +840,18 @@ function setAllGroups(collapse) {
 }
 function groupHead(k, label, list) {
   const shut = view.collapsed.includes(k);
-  const ups = list.filter(c => c.update_available).length, bad = list.filter(c => PROBLEM.has(c.job)).length;
+  const ups = list.filter(canUpdate).length, cool = list.filter(inCooldown).length;
+  const bad = list.filter(c => PROBLEM.has(c.job)).length;
   const meta = `${list.length} container${list.length === 1 ? "" : "s"}` +
     (ups ? ` · <span class="g-up">${ups} update${ups === 1 ? "" : "s"} available</span>` : "") +
+    (cool ? ` · <span class="g-cool">${cool} in cooldown</span>` : "") +
     (bad ? ` · <span class="g-bad">${bad} problem${bad === 1 ? "" : "s"}</span>` : "");
   return `<button class="gtoggle" aria-expanded="${!shut}" title="${shut ? "Expand" : "Collapse"}" onclick='toggleGroup(${esc(JSON.stringify(k))})'><span class="chev">▶</span><span class="gname">${esc(label)}</span></button><span class="gmeta">${meta}</span>`;
 }
 function groupRow(project, list) {
   if (!project) return `<tr class="grp"><td colspan="4">${groupHead("", "Not in a Compose project", list)}</td></tr>`;
   const all = DATA.filter(c => c.project === project && c.eligible);
-  const ups = all.filter(c => c.update_available).length, p = esc(JSON.stringify(project));
+  const ups = all.filter(canUpdate).length, p = esc(JSON.stringify(project));
   const dis = (RUN || optimistic || all.some(c => busy(c.job))) ? "disabled" : "";
   return `<tr class="grp"><td colspan="3">${groupHead(project, project, list)}</td>
     <td><div class="actions">${all.length ? `<button ${dis} title="Check every container of ${esc(project)}" onclick='startRun("check", ${p})'>Check</button>
