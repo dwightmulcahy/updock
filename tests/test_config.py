@@ -74,7 +74,7 @@ def test_init_secrets_script(tmp_path):
     assert "kept" in out2 and (d / "updock_password").read_text() == "mine"
 
 
-@pytest.mark.parametrize("compose", ["compose.yaml", "compose.qnap.yaml"])
+@pytest.mark.parametrize("compose", ["compose.yaml", "compose.image.yaml"])
 def test_compose_wires_secret_files(compose):
     import yaml
     doc = yaml.safe_load(open(os.path.join(ROOT, compose)))

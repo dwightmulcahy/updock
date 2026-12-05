@@ -13,6 +13,6 @@
 ## Impact
 
 - [ ] I reviewed security, credentials, persistent-data, and endpoint impact.
-- [ ] I reviewed Docker socket, Docker/QNAP deployment and backward-compatibility impact.
+- [ ] I reviewed Docker socket, Docker Compose deployment and backward-compatibility impact.
 - [ ] Documentation and examples are updated when behavior changed.
 - [ ] The PR title follows Conventional Commits.

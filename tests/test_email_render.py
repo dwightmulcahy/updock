@@ -46,16 +46,16 @@ def test_html_and_text_bodies_escape_and_link():
              item("error", "db", "Docker said <no>", reason="<script>x</script>"),
              item("disk", None, "disk at 91%"),
              item("rollback", "web", "rolled back", notes="javascript:alert(1)", reason="unhealthy")]
-    html = er.html_body(items, "qnap & co", "http://nas:18888", "v0.7.0")
+    html = er.html_body(items, "nas & co", "http://nas:18888", "v0.7.0")
     assert "<script>" not in html and "&lt;script&gt;" in html and "a&lt;b&gt;" in html
-    assert "qnap &amp; co" in html and "Updock v0.7.0" in html
+    assert "nas &amp; co" in html and "Updock v0.7.0" in html
     assert 'href="https://github.com/me/r/releases"' in html and "javascript:" not in html
     assert 'href="http://nas:18888"' in html and "Open Updock" in html
     assert "1 update" in html and "1 failed" in html  # summary chips for batches
     assert "Docker said &lt;no&gt;" in html  # message shown when there are only few details
-    text = er.text_body(items, "qnap", "", None)
+    text = er.text_body(items, "nas", "", None)
     assert "1 disk space" in text and "    Version:         1 → 2" in text
-    assert "Open Updock" not in text and text.rstrip().endswith("Sent by Updock on qnap")
+    assert "Open Updock" not in text and text.rstrip().endswith("Sent by Updock on nas")
     solo = er.html_body([item("test", None, "hello")], "nas", "ftp://x")
     assert "Open Updock" not in solo and "Test email" in solo
 
@@ -69,7 +69,7 @@ def test_email_is_multipart_with_version_in_subject():
         def __exit__(self, *a): pass
         def starttls(self, **k): pass
         def send_message(self, m): sent.append(m)
-    n = EmailNotifier(host="smtp", to=["a@x.io"], smtp=SMTP, instance="qnap", version="v1")
+    n = EmailNotifier(host="smtp", to=["a@x.io"], smtp=SMTP, instance="nas", version="v1")
     n.notify("update", "swa", "swa 0.19 -> 0.20", {"to": {"version": "0.20.0"}})
     m = message_from_bytes(sent[0].as_bytes())
     assert m["Subject"] == "[updock] swa: updated to 0.20.0"

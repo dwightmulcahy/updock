@@ -1,7 +1,7 @@
-# QNAP Container Station: pulls the published image (no local build)
+# Runs the published image (no local build): docker compose -f compose.image.yaml up -d
 services:
   updock:
-    image: ${IMAGE:?set IMAGE in .env}
+    image: ${IMAGE:-ghcr.io/dwightmulcahy/updock:latest}
     container_name: updock
     env_file:
       - path: .env
@@ -11,6 +11,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - updock-data:/data
+      # Private registries: mount your docker login config
+      # - ~/.docker/config.json:/config/config.json:ro
       # Settings tab: mount your env file read-write and set UPDOCK_ENV_FILE=/config/updock.env
       # - ./.env:/config/updock.env
     secrets: [updock_password, updock_api_token, updock_smtp_password]
@@ -23,8 +25,7 @@ services:
     cap_add: [DAC_READ_SEARCH]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 200
-    # Memory limit: Container Station rejects mem_limit in the YAML; set 256 MB in the
-    # app's Advanced settings (Resources) instead.
+    mem_limit: 256m
     shm_size: 64m
     stop_signal: SIGTERM
     stop_grace_period: 30s

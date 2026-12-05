@@ -11,7 +11,7 @@ def event_title(event):
 
 
 def headline(items, instance, name=None):
-    """Title shared with the email subject: 'web: updated to 2.0' or 'qnap: 2 updated, …'.
+    """Title shared with the email subject: 'web: updated to 2.0' or 'nas: 2 updated, …'.
     `name` turns an event into words (the email passes its own)."""
     name = name or event_title
     if len(items) == 1:
