@@ -105,6 +105,10 @@ For every container the UI shows the **running** image and, after a check, the *
 
 The row menu also has **Start** (stopped containers), **Restart**, **Pause** and **Stop…** (running ones) and **Unpause** (paused ones). Stop and restart use the container's [stop timeout](#stop-timeout). They're refused for protected containers (`updock.protected=true`, HTTP 409), and Updock never stops, restarts or pauses itself. A stopped container stays stopped until you start it, and scheduled runs leave it alone unless `UPDOCK_INCLUDE_STOPPED=true`. Each action is logged (`power` event). API: `POST /api/containers/{name}/start` (or `stop`, `restart`, `pause`, `unpause`).
 
+## Docker logs and inspect
+
+**Docker logs…** in the row menu shows the container's own output (stdout and stderr, with timestamps): the last 100, 200, 1000 or 5000 lines, with **Refresh** and **Copy**. **Inspect…** shows `docker inspect` as JSON, with the values of environment variables whose names look secret (`PASS`, `SECRET`, `TOKEN`, `KEY`, `AUTH`, …) replaced by `•••`. **Updock's log for it** opens the Logs tab filtered to what Updock did with that container. API: `GET /api/containers/{name}/logs?tail=200` (1–5000; `{"name", "tail", "text"}`), `GET /api/containers/{name}/inspect`.
+
 ## Deleting a container
 
 **Delete container…** (row menu) stops and removes a container. You type its name to confirm and, when `UPDOCK_PASSWORD` is set, enter the admin password; you can also delete its image (only if no other container uses it) and its anonymous volumes — named volumes and bind mounts are never touched. Compose-managed containers come back on the next `docker compose up` unless removed from the compose file, and the dialog says so. Updock refuses to delete itself. Every deletion and refused attempt is logged (and emailed if `delete` is in `UPDOCK_NOTIFY_EVENTS`). API: `POST /api/containers/{name}/delete` with `{"remove_image": false, "remove_volumes": false, "password": "…"}` (an API token counts as admin). Turn the feature off with `UPDOCK_ALLOW_DELETE=false`.

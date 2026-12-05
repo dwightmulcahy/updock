@@ -804,6 +804,32 @@ for _action in POWER_ACTIONS:
     route(f"/api/containers/{{name}}/{_action}", "POST")(power)
 
 
+@route("/api/containers/{name}/logs", "GET")
+def container_logs(request):
+    """The container's own output: ?tail=200 (1–5000) last lines, with timestamps."""
+    name = request.path_params["name"]
+    try:
+        tail = int(request.query_params.get("tail", "200"))
+    except ValueError:
+        tail = 0
+    if not 1 <= tail <= 5000:
+        raise HTTPException(422, "tail must be a number from 1 to 5000")
+    try:
+        return up.container_logs(name, tail)
+    except DockerError as e:
+        raise HTTPException(404 if e.status == 404 else 502, f"could not read logs of {name}: {e}")
+
+
+@route("/api/containers/{name}/inspect", "GET")
+def container_inspect(request):
+    """docker inspect of the container, secret-looking environment values masked."""
+    name = request.path_params["name"]
+    try:
+        return up.container_inspect(name)
+    except DockerError as e:
+        raise HTTPException(404 if e.status == 404 else 502, f"could not inspect {name}: {e}")
+
+
 @route("/api/containers/{name}/pin", "POST")
 def pin(request):
     name, pinned = request.path_params["name"], q_bool(request, "pinned", True)

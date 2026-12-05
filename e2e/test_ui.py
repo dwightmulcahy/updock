@@ -99,6 +99,24 @@ def test_prune_unused_images(page, up):
     assert "sha256:junk" not in up.d.images
 
 
+def test_docker_logs_and_inspect(page, up):
+    up.d.ctrs["web"]["Config"]["Env"] = ["SECRET_KEY=abc", "TZ=UTC"]
+    r = row(page, "web")
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Docker logs…").click()
+    expect(page.locator("#cvtitle")).to_have_text("Docker logs: web")
+    expect(page.locator("#cvout")).to_contain_text("hello")
+    page.select_option("#cvtail", "1000")
+    expect(page.locator("#cvout")).to_contain_text("world")
+    assert up.d.logs_tail == 1000
+    page.keyboard.press("Escape")
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Inspect…").click()
+    expect(page.locator("#cvout")).to_contain_text('"SECRET_KEY=•••"')
+    expect(page.locator("#cvout")).to_contain_text('"TZ=UTC"')
+    expect(page.locator("#cvtail")).to_be_hidden()
+
+
 def test_versions_dialog_lists_tags(page):
     row(page, "web").locator("button.more").click()
     page.get_by_role("button", name="Versions…").click()
@@ -196,7 +214,7 @@ def test_tabs_and_about(page, up):
     expect(nav.locator("a[aria-current=page]")).to_have_text("About")
     nav.get_by_role("link", name="Containers").click()
     row(page, "db").locator("button.more").click()
-    page.get_by_role("button", name="Show logs").click()
+    page.get_by_role("button", name="Updock's log for it").click()
     expect(page.locator("#tab-logs")).to_be_visible()
     assert page.url.endswith("#logs")
 

@@ -102,7 +102,7 @@
   .dgrid h4 { margin:0 0 6px; font-size:11px; color:var(--dim); text-transform:uppercase; font-weight:500; letter-spacing:.04em; }
   .dfull { grid-column:1 / -1; font-size:12px; white-space:pre-wrap; word-break:break-word; }
   .dfull.err { color:var(--err-text); }
-  #menu { position:fixed; z-index:50; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px; min-width:190px; box-shadow:0 8px 24px var(--shadow); }
+  #menu { position:fixed; z-index:50; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px; min-width:190px; box-shadow:0 8px 24px var(--shadow); max-height:calc(100vh - 16px); overflow-y:auto; }
   #menu button { display:block; width:100%; text-align:left; background:none; padding:7px 10px; border-radius:5px; }
   #menu button:hover:not(:disabled) { background:var(--line); filter:none; }
   #menu hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
@@ -500,6 +500,17 @@
     <div class="row"><button type="button" onclick="document.getElementById('schdlg').close()">Cancel</button>
       <button id="schgo" class="primary" type="submit">Save schedule</button></div>
   </form>
+</dialog>
+<dialog id="cvdlg" aria-labelledby="cvtitle" style="width:min(1000px,94vw)">
+  <b id="cvtitle">Container</b>
+  <div class="row" style="justify-content:flex-start;gap:8px;margin:8px 0">
+    <label id="cvtaillbl" for="cvtail">Last</label>
+    <select id="cvtail" onchange="loadContainerView()"><option>100</option><option selected>200</option><option>1000</option><option>5000</option></select>
+    <button type="button" onclick="loadContainerView()">Refresh</button>
+    <button type="button" onclick="navigator.clipboard && navigator.clipboard.writeText($('cvout').textContent)">Copy</button>
+  </div>
+  <pre id="cvout" tabindex="0" style="max-height:62vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0"></pre>
+  <div class="row"><button type="button" onclick="document.getElementById('cvdlg').close()">Close</button></div>
 </dialog>
 <dialog id="prunedlg" aria-labelledby="prunetitle">
   <b id="prunetitle">Prune unused images</b>
@@ -931,7 +942,8 @@ function showMenu(ev, items) {
   m.hidden = false;
   const r = ev.currentTarget.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
-  m.style.top = (r.bottom + h + 8 > innerHeight ? r.top - h - 4 : r.bottom + 4) + "px";
+  const top = r.bottom + h + 8 > innerHeight ? r.top - h - 4 : r.bottom + 4;
+  m.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + "px";  // long menus stay on screen
 }
 function closeMenu() { $("menu").hidden = true; }
 document.addEventListener("click", e => { if (!e.target.closest("#menu") && !e.target.closest(".more")) closeMenu(); });
@@ -947,6 +959,7 @@ function rowMenu(ev, name) {
     { label: c.update_available ? "Update now" : "Update (pull & apply if newer)", disabled: lock, run: () => c.update_available && c.approval ? openApproval(name) : c.update_available && c.cooldown ? openCooldown(name) : post(`/api/containers/${n}/update`) },
     { label: "Recreate (same image)", disabled: lock, run: () => confirm(`Recreate ${name} with its current image?`) && post(`/api/containers/${n}/update?force=true`) },
     ...powerItems(c, n),
+    "-",
     { label: "Versions…", disabled: lock, run: () => openVersions(name) },
     { label: "Version update policy…", disabled: dis, run: () => openVersionPolicy(name) },
     { label: "Schedule…", disabled: dis, run: () => openSchedule(name) },
@@ -958,7 +971,10 @@ function rowMenu(ev, name) {
     { label: c.pinned ? "Unpin (allow scheduled updates)" : "Pin (scheduled runs only check)", disabled: !c.eligible, run: () => post(`/api/containers/${n}/pin?pinned=${!c.pinned}`) },
     { label: c.skip_cooldown ? "Use the cooldown again" : "No cooldown for this container…", disabled: !c.eligible,
       run: () => c.skip_cooldown ? setCooldown(name, false) : openExempt(name) },
-    { label: "Show logs", run: () => pickContainer(name) },
+    "-",
+    { label: "Docker logs…", run: () => openContainerView(name, "logs") },
+    { label: "Inspect…", run: () => openContainerView(name, "inspect") },
+    { label: "Updock's log for it", run: () => pickContainer(name) },
     ...(safeUrl(notes) ? [{ label: "Release notes ↗", run: () => open(notes, "_blank", "noopener") }] : []),
     ...(c.job === "auth-required" ? [{ label: "Add registry login…", run: () => openLogins(c.auth_host || "") }] : []),
     ...(ALLOW_DELETE ? ["-", { label: "Delete container…", disabled: lock || c.excluded === "this is Updock", run: () => openDelete(name) }] : []),
@@ -970,6 +986,25 @@ function cycleTheme() {
   const next = THEMES[(THEMES.indexOf(themeName()) + 1) % THEMES.length];
   if (next === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
   try { localStorage.setItem("updock.theme", next); } catch (e) {}
+}
+// ---- the container's own output (docker logs) and docker inspect ----
+let CV = null;
+function openContainerView(name, kind) {
+  CV = { name, kind };
+  $("cvtitle").textContent = `${kind === "logs" ? "Docker logs" : "Inspect"}: ${name}`;
+  $("cvtail").hidden = $("cvtaillbl").hidden = kind !== "logs";
+  $("cvdlg").showModal();
+  loadContainerView();
+}
+async function loadContainerView() {
+  const { name, kind } = CV, out = $("cvout");
+  out.textContent = "Loading…";
+  const q = kind === "logs" ? `?tail=${$("cvtail").value}` : "";
+  const r = await fetch(`/api/containers/${encodeURIComponent(name)}/${kind}${q}`);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { out.textContent = d.detail || `Request failed (${r.status})`; return; }
+  out.textContent = kind === "logs" ? (d.text || "(no output)") : JSON.stringify(d, null, 2);
+  if (kind === "logs") out.scrollTop = out.scrollHeight;
 }
 const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
 async function openPrune() {
