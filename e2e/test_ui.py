@@ -76,6 +76,19 @@ def test_versions_dialog_lists_tags(page):
     expect(page.locator("#vsel option")).to_have_count(3)
 
 
+def test_tag_rules_filter_versions_and_show_in_detail(page, up):
+    up.d.ctrs["web"]["Config"]["Labels"]["updock.tag.exclude"] = "^1\\."
+    page.reload()
+    r = row(page, "web")
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Versions…").click()
+    expect(page.locator("#vsel option")).to_have_count(2)
+    expect(page.locator("#vinfo")).to_contain_text("1 hidden by updock.tag.include / updock.tag.exclude")
+    page.keyboard.press("Escape")
+    r.click()
+    expect(page.locator("tr.detail")).to_contain_text("tags: exclude ^1\\.")
+
+
 def test_group_by_project_and_project_run(page):
     page.check("#group")
     grp = page.locator("tr.grp", has_text="shop")

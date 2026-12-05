@@ -28,7 +28,15 @@ def test_best(cur, level, want):
 def test_parse():
     assert semver.parse("v1.2.3-alpine") == ("v", (1, 2, 3), "-alpine")
     assert semver.parse("1") == ("", (1,), "")
-    assert semver.parse("1.2.3.4") is None and semver.parse(None) is None
+    assert semver.parse("1.2.3.4") == ("", (1, 2, 3, 4), "")  # 4 parts: e.g. a transformed build number
+    assert semver.parse("1.2.3.4.5") is None and semver.parse(None) is None
+
+
+def test_four_part_tags():
+    assert semver.best("5.1.3.283", ["5.1.3.284", "5.1.4.1", "5.2.0.1", "5.1.3"], "patch") == "5.1.4.1"
+    assert semver.best("5.1.3.283", ["5.1.3.284", "5.1.3.290"], "patch") == "5.1.3.290"
+    assert semver.jump("5.1.3.283", "5.1.3.284") == "patch"
+    assert semver.jump("5.1.3", "5.2.0.1") == "minor" and semver.jump("5.1.3.2", "5.1.3.2") is None
 
 
 class TagRegistry:
@@ -144,3 +152,53 @@ def test_label_ignored_without_registry(sfake):
     u = Updater(sfake)
     u.check("web")
     assert u.state["web"]["target_ref"] is None and sfake.pulled == "test/app:1.4.2"
+
+
+def ls_ctr(labels):
+    return make_ctr(image="test/app:5.1.3-ls283",
+                    Config={**make_ctr()["Config"], "Image": "test/app:5.1.3-ls283",
+                            "Labels": {"updock.semver": "minor", **labels}})
+
+
+LS_TAGS = ["latest", "5.1.3-ls283", "5.1.3-ls284", "5.1.4-ls290", "5.2.0-ls291", "6.0.0-ls300",
+           "5.1.5-ls292-beta", "nightly-5.9.9"]
+
+
+def test_transform_follows_build_suffix_tags(sfake):
+    """linuxserver-style tags: the -lsNNN build number differs on every tag."""
+    sfake.add(ls_ctr({}))
+    u = Updater(sfake, registry=TagRegistry(LS_TAGS))
+    assert u.check("web")[1] is False  # suffixes differ: nothing comparable without a transform
+    sfake.ctrs["web"]["Config"]["Labels"]["updock.tag.transform"] = r"^(\d+\.\d+\.\d+)-ls(\d+)$ => $1.$2"
+    u.check("web")
+    assert u.state["web"]["target_ref"] == "test/app:5.2.0-ls291"
+    rows = {r["name"]: r for r in u.list()}
+    assert rows["web"]["tag_rules"] == {"transform": r"^(\d+\.\d+\.\d+)-ls(\d+)$ => $1.$2"}
+
+
+def test_include_and_exclude(sfake):
+    labels = {"updock.tag.transform": r"^(\d+\.\d+\.\d+)-ls(\d+)$ => $1.$2",
+              "updock.tag.exclude": r"^5\.2\."}
+    sfake.add(ls_ctr(labels))
+    u = Updater(sfake, registry=TagRegistry(LS_TAGS))
+    u.check("web")
+    assert u.state["web"]["target_ref"] == "test/app:5.1.4-ls290"
+    sfake.ctrs["web"]["Config"]["Labels"]["updock.tag.include"] = r"^5\.1\.3-"
+    u.check("web")
+    assert u.state["web"]["target_ref"] == "test/app:5.1.3-ls284"
+
+
+@pytest.mark.parametrize("label,value", [("updock.tag.include", "(["), ("updock.tag.exclude", "*x"),
+                                         ("updock.tag.transform", "no arrow"),
+                                         ("updock.tag.transform", " => $1"),
+                                         ("updock.tag.transform", "([ => $1")])
+def test_invalid_tag_rules_are_ignored_once(sfake, label, value):
+    sfake.add(semver_ctr())
+    u = Updater(sfake, registry=TagRegistry())
+    sfake.ctrs["web"]["Config"]["Labels"][label] = value
+    assert u.tag_rules("web", sfake.ctrs["web"]["Config"]["Labels"]) == {}
+    u.tag_rules("web", sfake.ctrs["web"]["Config"]["Labels"])
+    bad = [e for e in u.logs if f"invalid {label}=" in e["msg"]]
+    assert len(bad) == 1 and bad[0]["msg"].endswith("ignoring it")
+    u.check("web")
+    assert u.state["web"]["target_ref"] == "test/app:1.4.10"  # still follows tags as before
