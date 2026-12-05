@@ -174,8 +174,8 @@ def mails():
     return [m for i in FakeSMTP.instances for m in i.sent]
 
 
-def make_notifier(urls="", smtp=False, events=None, transport=None, threaded=False):
-    env = {"UPDOCK_NOTIFY_URLS": urls, "UPDOCK_INSTANCE": "nas", "UPDOCK_URL": "https://u.lan"}
+def make_notifier(urls="", smtp=False, events=None, transport=None, threaded=False, **extra):
+    env = {"UPDOCK_NOTIFY_URLS": urls, "UPDOCK_INSTANCE": "nas", "UPDOCK_URL": "https://u.lan", **extra}
     if smtp:
         env.update(UPDOCK_SMTP_HOST="smtp", UPDOCK_SMTP_TO="a@x.io")
     if events:
@@ -263,3 +263,19 @@ def test_notifier_test_reports_every_target():
     finally:
         FakeSMTP.fail = None
     assert res[0]["ok"] is False and res[0]["error"]
+
+
+def test_notifier_templates(caplog):
+    FakeSMTP.instances.clear()
+    n, seen = make_notifier("json://hook json://other?title_tpl=URL%20%7B%7Bcount%7D%7D%20%7B%7Bnope%7D%7D",
+                            smtp=True, UPDOCK_NOTIFY_TITLE="{{instance}}: {{headline}}",
+                            UPDOCK_NOTIFY_LINE="{{container}} → {{to}} {{lines}}", UPDOCK_NOTIFY_BODY=" ")
+    assert n.templates == {"title": "{{instance}}: {{headline}}", "line": "{{container}} → {{to}} {{lines}}"}
+    assert "UPDOCK_NOTIFY_* line template: unknown placeholder(s) {{lines}}" in caplog.text
+    assert "notification URL json://other title template: unknown placeholder(s) {{nope}}" in caplog.text
+    n.notify("update", "web", "updated", {"to": {"version": "2"}})
+    first, second = (json.loads(r.content) for r in seen)
+    link = "[Open Updock](https://u.lan)"  # blank UPDOCK_NOTIFY_BODY = the built-in body
+    assert first["title"] == "nas: web: updated to 2" and first["message"] == f"web → 2\n{link}"
+    assert second["title"] == "URL 1" and second["message"] == f"web → 2\n{link}"  # URL template wins
+    assert mails()[0]["Subject"] == "nas: web: updated to 2"  # email subject follows the title

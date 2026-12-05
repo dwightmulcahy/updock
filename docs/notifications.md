@@ -20,6 +20,7 @@ Emails are HTML (with a plain-text copy for clients that prefer it): one card pe
 | `UPDOCK_INSTANCE` | host name | Name shown in subjects and titles (handy with several hosts) |
 | `UPDOCK_URL` | empty | Link to the UI included in emails and messages |
 | `UPDOCK_NOTIFY_URLS` | empty | Chat / push / webhook URLs, see below (`UPDOCK_NOTIFY_URLS_FILE` for a secret file) |
+| `UPDOCK_NOTIFY_TITLE` / `UPDOCK_NOTIFY_BODY` / `UPDOCK_NOTIFY_LINE` | empty | Your own wording, see [templates](#templates) |
 
 ## Chat, push and webhooks (`UPDOCK_NOTIFY_URLS`)
 
@@ -54,3 +55,25 @@ Updock · nas: 1 rolled back, 2 updated
 ```
 
 Sends happen in the background with a 10 s timeout, so a slow or unreachable service never holds up an update; failures are logged as `notify` events and counted in `updock_notify_total{channel,result}`. A URL Updock can't use (unknown service, missing token) is skipped with an error in the log at startup and shown under **Ignored URLs** on the About tab.
+
+## Templates
+
+Replace the built-in wording with your own. Each template is text with `{{placeholders}}`; `\n` starts a new line. Nothing else is evaluated, so a template can't run code.
+
+| Setting | Used for | Placeholders |
+|---|---|---|
+| `UPDOCK_NOTIFY_TITLE` | the title of chat / push messages **and the email subject** (default `Updock · {{headline}}`, email `[updock] {{headline}}`) | `instance`, `count`, `headline`, `events`, `containers`, `url` |
+| `UPDOCK_NOTIFY_BODY` | the message text (not email, which keeps its HTML layout) | the title's, plus `lines` (one per event), `link` (Open Updock) and `default` (the built-in text) |
+| `UPDOCK_NOTIFY_LINE` | each event line in the body | `container`, `event` (e.g. `update`), `what` (e.g. `updated`), `from`, `to`, `version`, `image`, `message`, `reason`, `duration`, `notes` (release-notes URL), `default` |
+
+Example:
+
+```dotenv
+UPDOCK_NOTIFY_TITLE={{instance}}: {{count}} change(s)
+UPDOCK_NOTIFY_LINE={{container}} {{what}} {{from}} → {{to}}
+UPDOCK_NOTIFY_BODY={{lines}}\n{{link}}
+```
+
+gives `nas: 2 change(s)` and lines like `web updated 1.0 → 2.0`. A placeholder with no value (no version, say) is left empty; values are escaped for the service's markup (Markdown, HTML, Slack), while `lines`, `link` and `default` are inserted as already formatted. An unknown placeholder is logged as a warning at startup and left empty.
+
+**Per URL:** add `title_tpl=`, `body_tpl=` or `line_tpl=` to one URL to override the settings for it alone, URL-encoded (spaces as `%20`, `{{` as `%7B%7B`), e.g. `ntfys://ntfy.lan/updock?title_tpl=%7B%7Bheadline%7D%7D`. In a Compose file, double each `$` if a template contains one.

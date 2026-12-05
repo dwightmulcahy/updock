@@ -63,6 +63,13 @@ def test_events_and_aliases():
     assert parse("generic+http://h/x").target == "http://h/x"
 
 
+def test_template_query_params():
+    ch = parse("ntfy://topic?title_tpl=%7B%7Bheadline%7D%7D&line_tpl=%7B%7Bcontainer%7D%7D&priority=4")
+    assert ch.templates == {"title": "{{headline}}", "line": "{{container}}"}
+    assert "tpl" not in ch.parts.query and ch.query == {"priority": "4"}
+    assert parse("ntfy://topic").templates == {}
+
+
 def test_split_urls():
     assert split_urls(" ntfy://a?events=update,error, discord://1/t\njsons://h/p ,\n") == \
         ["ntfy://a?events=update,error", "discord://1/t", "jsons://h/p"]

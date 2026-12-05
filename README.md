@@ -26,7 +26,7 @@ Self-hosted auto-updater for Docker containers, with a web UI to check, update o
 - **Web UI**: live progress, per-container versions, start/stop/restart, Docker logs and inspect, release-note links, logs and a health tab ([UI](docs/ui.md)).
 - **Lifecycle hooks, health monitor and self-update** ([how it works](docs/how-it-works.md)).
 - **Notifications** by email, ntfy, Gotify, Discord, Slack, Mattermost, Telegram, Pushover, Matrix,
-  webhooks or any Apprise service; Prometheus metrics and a dashboard summary API
+  webhooks or any Apprise service, with your own message templates; Prometheus metrics and a dashboard summary API
   ([notifications](docs/notifications.md), [API](docs/api.md)).
 - **Hardened**: read-only root filesystem, socket-proxy support, file-based secrets, cosign signature checks
   ([security](docs/security.md)).
