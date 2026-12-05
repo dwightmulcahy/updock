@@ -638,7 +638,8 @@ async function openVersions(name) {
   const r = await fetch(`/api/containers/${encodeURIComponent(name)}/tags`);
   const d = await r.json();
   if (!r.ok) { info.textContent = d.detail || "Failed to load tags"; return; }
-  info.textContent = `${d.image} — ${d.tags.length} tags, current: ${d.current || "pinned"}`;
+  info.textContent = `${d.image} — ${d.tags.length} tags, current: ${d.current || "pinned"}` +
+    (d.hidden ? ` (${d.hidden} hidden by updock.tag.include / updock.tag.exclude)` : "");
   sel.innerHTML = d.tags.map(t => `<option value="${esc(t)}"${t === d.current ? " selected" : ""}>${esc(t)}${t === d.current ? "  (current)" : ""}</option>`).join("");
   sel.onchange = () => { btn.disabled = !sel.value; showTag(name, sel.value); };
   if (sel.value) showTag(name, sel.value);
@@ -791,7 +792,9 @@ function detailRow(c) {
   const lat = c.latest ? (c.current && c.latest.id && c.latest.id === c.current.id ? '<span class="img">same as running</span>'
                          : imgCell(c.latest, "newer") + (c.latest.note ? `<div class="img">${esc(c.latest.note)}</div>` : "")
                            + (inCooldown(c) ? `<div class="img cool-note">◷ ${esc(coolText(c))}</div>` : "")) : '<span class="img">not checked yet</span>';
-  const flags = [c.schedule && scheduleText(c.schedule), c.stop_timeout && stopText(c.stop_timeout), c.keep_images && keepText(c.keep_images),
+  const tr = c.tag_rules || {};
+  const flags = [c.schedule && scheduleText(c.schedule),
+                 Object.keys(tr).length && "tags: " + ["include", "exclude", "transform"].filter(k => tr[k]).map(k => `${k} ${tr[k]}`).join(" · "), c.stop_timeout && stopText(c.stop_timeout), c.keep_images && keepText(c.keep_images),
                  c.skip_cooldown && "no cooldown (set by an admin in the UI): newer images are applied as soon as they are found",
                  c.pinned && "pinned in the UI: scheduled runs only check it", c.monitor_only && "label updock.monitor-only: scheduled runs only check it",
                  !c.eligible && `excluded: ${c.excluded}`,

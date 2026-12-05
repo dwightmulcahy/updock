@@ -117,6 +117,20 @@ A container on a version tag (`app:1.4.2`) only gets rebuilds of that same tag. 
 
 The tag keeps its shape: a `v` prefix, the number of parts (`1.4` follows `1.x`, not `1.5.1`) and a suffix (`1.4.2-alpine` only moves to `-alpine` tags; pre-releases such as `-rc1` are never picked for a plain release). When no newer tag is in range, the current tag is still checked for a rebuild. Cooldown, health checks and rollback work as usual; the row shows the new tag. Compose users: `docker compose up` recreates from the tag in the compose file, so bump it there too (or use a range-style tag such as `1.4`).
 
+### Tags that semver can't compare: include, exclude, transform
+
+Three labels shape which tags `updock.semver` looks at (they also filter the **Versions…** list):
+
+| Label | Example | Effect |
+|---|---|---|
+| `updock.tag.include` | `^\d+\.\d+\.\d+$` | Only tags matching this regular expression are candidates |
+| `updock.tag.exclude` | `-(rc\|beta)` | Tags matching it are never picked |
+| `updock.tag.transform` | `^(\d+\.\d+\.\d+)-ls(\d+)$ => $1.$2` | Rewrites each tag (and the current one) before comparing; `$1`… are the regex groups |
+
+Example: linuxserver.io images tag every build `5.1.3-ls283`, so the suffix differs on every tag and plain semver finds nothing to compare. With the transform above, `5.1.3-ls283` compares as `5.1.3.283` (up to four number parts), so `updock.semver=minor` moves to `5.1.4-ls290` or a newer build of the same version. The container still gets the real tag. An invalid expression is logged once and ignored; the row's detail panel lists the rules in use.
+
+In a Compose file, double each `$` (`$$1.$$2`) so Compose doesn't treat it as a variable.
+
 ## Approving bigger version steps
 
 Set `UPDOCK_ALLOW=patch|minor|major` (or the label `updock.allow` per container, which wins) to apply only steps up to that size automatically. With `minor` on `1.2.3`, `1.2.9` and `1.4.0` are applied as usual, but `2.0.0` is held: the row shows ⚑ **needs approval** with an **Approve…** button, and an `approval` email is sent once per new image. Approving asks for the admin password (`UPDOCK_PASSWORD`) when one is set and updates right away; if a cooldown is still running, the approval is kept and the update follows when it ends. API: `POST /api/containers/{name}/update` with `{"approve": true, "password": "…"}`. Versions come from the tags when following tags (`updock.semver`), otherwise from the images' version labels (`org.opencontainers.image.version` …); images with an unknown or older version are held for approval when a policy is configured; rebuilds of the same known version remain eligible. For the specific example of allowing only `1.2.x`, use `patch`. To discover out-of-range tags as approval candidates, combine `updock.semver=major` with `updock.allow=patch` (or `minor`). Unset (the default) means no approval is needed. In the Containers tab, open a container’s ⋯ menu and select **Version update policy…** to choose Patch, Minor, Major, or Inherit. GUI settings override Compose labels, then the global default, and persist in the state volume. Changing a policy requires the admin password when configured and clears previous approvals. For full version tags, a GUI override discovers newer major versions so out-of-policy releases can be presented for approval.

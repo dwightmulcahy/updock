@@ -3,6 +3,7 @@ import io
 import json
 import logging
 import os
+import re
 import tarfile
 import threading
 import time
@@ -26,6 +27,9 @@ ENABLE_LABEL = "updock.enable"
 COOLDOWN_LABEL = "updock.cooldown"
 ALLOW_LABEL = "updock.allow"
 SCHEDULE_LABEL = "updock.schedule"
+TAG_INCLUDE_LABEL = "updock.tag.include"
+TAG_EXCLUDE_LABEL = "updock.tag.exclude"
+TAG_TRANSFORM_LABEL = "updock.tag.transform"
 STOP_TIMEOUT_LABEL = "updock.stop-timeout"
 MAX_STOP_TIMEOUT = 3600  # seconds
 KEEP_IMAGES_LABEL = "updock.keep-images"
@@ -404,6 +408,7 @@ class Updater:
                     "Name": name}
             row["version_policy"] = self.version_policy(name, stub)
             row["schedule"] = self.schedule_info(name, c.get("Labels"))
+            row["tag_rules"] = self.tag_rules(name, c.get("Labels")).get("raw")
             row["stop_timeout"] = self.stop_timeout_info(name, c.get("Labels"))
             row["keep_images"] = self.keep_images_info(name, c.get("Labels"))
             if row.get("update_available") and isinstance(row.get("latest"), dict):
@@ -457,6 +462,43 @@ class Updater:
                           logging.DEBUG, name, "check")
         avail = self._pull_guarded(name, ctr, ref)
         return ctr, avail
+
+    def tag_rules(self, name, labels):
+        """Compiled updock.tag.include / .exclude (regex) and .transform ('regex => $1.$2')
+        labels: {"include": re, "exclude": re, "transform": (re, repl), "raw": {...}}.
+        An invalid one is warned about once and ignored."""
+        labels = labels or {}
+        out, raw = {}, {}
+        for key, label in (("include", TAG_INCLUDE_LABEL), ("exclude", TAG_EXCLUDE_LABEL),
+                           ("transform", TAG_TRANSFORM_LABEL)):
+            text = str(labels.get(label) or "").strip()
+            if not text:
+                continue
+            try:
+                if key == "transform":
+                    pattern, sep, repl = text.partition("=>")
+                    if not sep or not pattern.strip():
+                        raise ValueError("use 'regex => replacement'")
+                    out[key] = (re.compile(pattern.strip()),
+                                re.sub(r"\$(\d+)", r"\\g<\1>", repl.strip()))
+                else:
+                    out[key] = re.compile(text)
+                raw[key] = text
+            except (re.error, ValueError) as e:
+                bad = f"{name}:{label}"
+                if bad not in self._bad_labels:
+                    self._bad_labels.add(bad)
+                    self._log(f"invalid {label}={text!r} ({e}); ignoring it",
+                              logging.WARNING, name, "check")
+        if raw:
+            out["raw"] = raw
+        return out
+
+    def filter_tags(self, name, labels, tags):
+        """Tags allowed by updock.tag.include / updock.tag.exclude (all when unset)."""
+        rules = self.tag_rules(name, labels)
+        inc, exc = rules.get("include"), rules.get("exclude")
+        return [t for t in tags if (not inc or inc.search(t)) and not (exc and exc.search(t))]
 
     def semver_level(self, name, ctr):
         """Label updock.semver=patch|minor|major: follow newer version tags in that range."""
@@ -690,7 +732,14 @@ class Updater:
         the update target) if one exists; False to fall back to the same-tag check."""
         tag = split_ref(ref)[1]
         self._set(name, job="checking", message=f"Looking for newer {level} versions of {ref}")
-        newer = semver_best(tag, self.registry.tags(ref), level)
+        labels = ctr["Config"].get("Labels")
+        rules = self.tag_rules(name, labels)
+        key = (lambda t: rules["transform"][0].sub(rules["transform"][1], t, count=1)) \
+            if rules.get("transform") else (lambda t: t)
+        by_key = {}
+        for t in self.filter_tags(name, labels, self.registry.tags(ref)):
+            by_key.setdefault(key(t), t)
+        newer = by_key.get(semver_best(key(tag), list(by_key), level))
         if not newer:
             self._log(f"no newer {level} version than {tag}", logging.DEBUG, name, "check")
             return False
@@ -1219,9 +1268,12 @@ class Updater:
     def tags(self, name):
         if not self.registry:
             raise RuntimeError("registry lookups disabled")
-        ref = self.d.inspect(name)["Config"]["Image"]
-        return {"image": base_repo(ref), "current": split_ref(ref)[1],
-                "tags": self.registry.tags(ref)}
+        ctr = self.d.inspect(name)
+        ref = ctr["Config"]["Image"]
+        tags = self.registry.tags(ref)
+        shown = self.filter_tags(name, ctr["Config"].get("Labels"), tags)
+        return {"image": base_repo(ref), "current": split_ref(ref)[1], "tags": shown,
+                "hidden": len(tags) - len(shown)}
 
     def deploy(self, name, tag):
         """Recreate the container from repo:<tag> (e.g. roll back to an older version)."""

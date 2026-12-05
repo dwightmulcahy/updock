@@ -3,7 +3,7 @@ import re
 
 SEMVER_LABEL = "updock.semver"
 LEVELS = ("patch", "minor", "major")
-_TAG = re.compile(r"^(v?)(\d+(?:\.\d+){0,2})((?:-[0-9A-Za-z][0-9A-Za-z.-]*)?)$")
+_TAG = re.compile(r"^(v?)(\d+(?:\.\d+){0,3})((?:-[0-9A-Za-z][0-9A-Za-z.-]*)?)$")
 
 
 def parse(tag):
@@ -41,10 +41,10 @@ def jump(old, new):
     a, b = parse(str(old or "").strip()), parse(str(new or "").strip())
     if not a or not b:
         return None
-    x, y = (a[1] + (0, 0))[:3], (b[1] + (0, 0))[:3]
+    x, y = (a[1] + (0, 0, 0))[:4], (b[1] + (0, 0, 0))[:4]
     if y <= x:
         return None
-    return LEVELS[2 - next(i for i in range(3) if x[i] != y[i])]
+    return LEVELS[2 - min(2, next(i for i in range(4) if x[i] != y[i]))]  # a 4th part = patch
 
 
 def exceeds(level, allow):

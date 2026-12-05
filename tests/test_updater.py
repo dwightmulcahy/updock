@@ -488,7 +488,9 @@ class FakeRegistry:
 def test_tags_lists_registry(fake):
     fake.add(make_ctr())
     u = Updater(fake, registry=FakeRegistry(["2.0", "1.0"]))
-    assert u.tags("web") == {"image": "test/app", "current": "latest", "tags": ["2.0", "1.0"]}
+    assert u.tags("web") == {"image": "test/app", "current": "latest", "tags": ["2.0", "1.0"], "hidden": 0}
+    fake.ctrs["web"]["Config"]["Labels"]["updock.tag.exclude"] = "^1\\."
+    assert u.tags("web")["tags"] == ["2.0"] and u.tags("web")["hidden"] == 1
 
 
 def test_tags_without_registry(up, fake):
