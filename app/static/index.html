@@ -501,6 +501,17 @@
       <button id="schgo" class="primary" type="submit">Save schedule</button></div>
   </form>
 </dialog>
+<dialog id="prunedlg" aria-labelledby="prunetitle">
+  <b id="prunetitle">Prune unused images</b>
+  <form onsubmit="pruneImages(event)" style="display:grid;gap:8px">
+    <p id="pruneinfo" class="meta">Counting…</p>
+    <p class="meta">Removes every local image that no container, running or stopped, uses. Images that a container's <code>updock.keep-images</code> setting keeps are left alone. Removed images are pulled again if you deploy them later.</p>
+    <input id="prunepass" type="password" placeholder="Updock admin password" autocomplete="new-password" hidden>
+    <div id="prunemsg" role="status" class="meta"></div>
+    <div class="row"><button type="button" onclick="document.getElementById('prunedlg').close()">Cancel</button>
+      <button id="prunego" class="primary danger" type="submit" disabled>Prune</button></div>
+  </form>
+</dialog>
 <dialog id="setdlg" aria-labelledby="settitle">
   <b id="settitle">Setting</b>
   <p id="setcurrent" class="meta"></p>
@@ -960,9 +971,34 @@ function cycleTheme() {
   if (next === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
   try { localStorage.setItem("updock.theme", next); } catch (e) {}
 }
+const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+async function openPrune() {
+  $("pruneinfo").textContent = "Counting…"; $("prunemsg").textContent = ""; $("prunego").disabled = true;
+  $("prunepass").hidden = GATE !== "password"; $("prunepass").required = GATE === "password"; $("prunepass").value = "";
+  $("prunedlg").showModal();
+  const r = await fetch("/api/images/unused"), d = await r.json().catch(() => ({}));
+  if (!r.ok) { $("pruneinfo").textContent = d.detail || `Request failed (${r.status})`; return; }
+  $("pruneinfo").textContent = d.images ? `${d.images} unused image${d.images > 1 ? "s" : ""}, about ${mb(d.size)}.` : "No unused images.";
+  $("prunego").disabled = !d.images;
+}
+async function pruneImages(ev) {
+  ev.preventDefault();
+  if ($("prunego").disabled) return;
+  $("prunego").disabled = true;
+  try {
+    const r = await fetch("/api/images/prune", { method: "POST",
+      headers: {"X-Updock-Request": "1", "Content-Type": "application/json"}, body: JSON.stringify({password: $("prunepass").value})});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("prunemsg").textContent = r.status === 403 || r.status === 429 ? passwordError(r, d) : d.detail || `Request failed (${r.status})`; $("prunego").disabled = false; return; }
+    $("pruneinfo").textContent = `Removed ${d.removed} image${d.removed === 1 ? "" : "s"}, ${mb(d.freed)} freed` + (d.failed ? `; ${d.failed} could not be removed (see Logs).` : ".");
+    $("prunego").hidden = true; setTimeout(() => { $("prunedlg").close(); $("prunego").hidden = false; }, 2500);
+    refresh();
+  } catch (e) { $("prunemsg").textContent = e.message; $("prunego").disabled = false; }
+}
 function headerMenu(ev) {
   showMenu(ev, [
     { label: "Registry logins…", run: () => openLogins() },
+    { label: "Prune unused images…", run: () => openPrune() },
     { label: "What's new…", run: () => window.WhatsNew && WhatsNew.open() },
     { label: "Build info…", run: () => openBuildInfo() },
     { label: `Theme: ${themeName()} (change)`, run: cycleTheme },

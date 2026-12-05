@@ -23,6 +23,7 @@
 | Logs (filters: `level`, `container`, `event`, `q`, `after`, `since`, `limit`) | `GET /api/logs` |
 | Download logs (`fmt=text\|json`, same filters) | `GET /api/logs/download` |
 | Image storage vs. limits | `GET /api/disk` |
+| Unused images: preview / prune (admin) | `GET /api/images/unused`, `POST /api/images/prune` with `{"password": "…"}` |
 | Registry logins (list / add `{host,username,password}` / remove) | `GET`, `POST /api/registries`, `DELETE /api/registries/{host}` |
 | Live events (SSE: `state`, `log`) | `GET /api/events` |
 | Notification settings / send a test to every target | `GET /api/notify`, `POST /api/notify/test` (returns one result per target; 502 if none got through) |

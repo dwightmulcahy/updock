@@ -166,7 +166,8 @@ class FakeDocker:
     def list_images(self):
         self._maybe_fail("list_images")
         return [{"Id": i, "RepoTags": [t for t, v in self.tags.items() if v == i],
-                 "RepoDigests": img.get("RepoDigests") or [], "Created": img.get("Created", 0)}
+                 "RepoDigests": img.get("RepoDigests") or [], "Created": img.get("Created", 0),
+                 "Size": img.get("Size", 0)}
                 for i, img in self.images.items()]
 
     def remove_image(self, ref):

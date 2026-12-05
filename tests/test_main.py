@@ -153,6 +153,33 @@ def test_update_by_image(client, up):
     up.run_all.assert_called_with(False, None, ["api", "worker"])
 
 
+def test_images_prune_endpoints(client, up, monkeypatch, caplog):
+    up.prune_preview.return_value = {"images": 2, "size": 10}
+    assert client.get("/api/images/unused").json() == {"images": 2, "size": 10}
+    up.prune_unused.return_value = {"removed": 2, "freed": 10, "failed": 0}
+    assert client.post("/api/images/prune").json()["removed"] == 2
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    h = _auth("admin", "s3cret")
+    r = client.post("/api/images/prune", headers=h, json={"password": "x"})
+    assert r.status_code == 403 and "image prune refused" in caplog.text
+    up.prune_unused.side_effect = RuntimeError("containers are being updated")
+    r = client.post("/api/images/prune", headers=h, json={"password": "s3cret"})
+    assert r.status_code == 409 and "being updated" in r.json()["detail"]
+
+
+def test_scheduled_prune(up, monkeypatch, caplog):
+    monkeypatch.setattr(main, "scheduled_run", lambda: None)
+    monkeypatch.setattr(main, "check_self", lambda: None)
+    main._safe_run()
+    up.prune_unused.assert_not_called()
+    monkeypatch.setattr(main, "PRUNE", True)
+    main._safe_run()
+    up.prune_unused.assert_called_once()
+    up.prune_unused.side_effect = RuntimeError("busy")
+    main._safe_run()
+    assert "scheduled image prune skipped: busy" in caplog.text
+
+
 def _auth(u, p):
     return {"Authorization": "Basic " + base64.b64encode(f"{u}:{p}".encode()).decode()}
 
