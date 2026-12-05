@@ -2367,6 +2367,22 @@ def test_run_all_limited_to_project(fake, monkeypatch):
     assert rows["solo"]["project"] is None
 
 
+def test_project_run_includes_its_stopped_containers(fake, monkeypatch):
+    u = Updater(fake)  # UPDOCK_INCLUDE_STOPPED off
+    compose_ctr(fake, "caddy", "caddy", project="homepage")
+    compose_ctr(fake, "homepage", "homepage", project="homepage")
+    compose_ctr(fake, "blog", "blog", project="blog")
+    for name in ("caddy", "homepage", "blog"):
+        fake.ctrs[name]["State"] = {"Running": False}
+    checked = []
+    monkeypatch.setattr(u, "check_only", lambda n, scheduled=False: checked.append(n))
+    u.run_all(update=False, project="homepage")
+    assert sorted(checked) == ["caddy", "homepage"] and u.last_run["total"] == 2
+    checked.clear()
+    u.run_all(update=False)  # Check all still leaves stopped containers alone
+    assert checked == []
+
+
 # ---------- delete ----------
 
 def test_delete_running_container_and_unused_image(fake):

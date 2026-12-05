@@ -1930,7 +1930,7 @@ class Updater:
                 skip_own_schedule=False):
         """Check (or update) every eligible container, Compose dependencies first.
         `project` limits the run to one Compose project, `names` to the containers
-        selected in the UI (stopped ones included: they were picked by hand).
+        selected in the UI (stopped ones included in both: they were picked by hand).
         `override_cooldown` skips the cooldown (only offered for a selection).
         `skip_own_schedule` (the global scheduled run) leaves out containers that have
         their own schedule."""
@@ -1954,7 +1954,9 @@ class Updater:
                 if update and not self._disk_gate():
                     update = False
                     self.run["kind"] = "check"
-                listing = self.d.containers(all=self.include_stopped or picked is not None)
+                # a project or a selection was picked by hand: its stopped containers count too
+                listing = self.d.containers(all=self.include_stopped or picked is not None
+                                            or project is not None)
                 targets = [c for c in compose_order(listing)
                            if self.eligible(c) and (project is None or
                                                     (c.get("Labels") or {}).get(COMPOSE_PROJECT)
