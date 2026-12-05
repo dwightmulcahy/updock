@@ -889,6 +889,9 @@ function setAllGroups(collapse) {
   view.collapsed = collapse ? [...new Set(DATA.map(c => c.project || ""))] : [];
   saveView(); render();
 }
+const stoppedIn = list => list.filter(c => c.state !== "running" && c.state !== "paused").length;
+// a group whose containers are all stopped is dimmed like their rows
+const grpClass = list => list.length && stoppedIn(list) === list.length ? "grp stopped" : "grp";
 function groupHead(k, label, list) {
   const shut = view.collapsed.includes(k);
   const ups = list.filter(canUpdate).length, cool = list.filter(inCooldown).length;
@@ -896,15 +899,16 @@ function groupHead(k, label, list) {
   const meta = `${list.length} container${list.length === 1 ? "" : "s"}` +
     (ups ? ` · <span class="g-up">${ups} update${ups === 1 ? "" : "s"} available</span>` : "") +
     (cool ? ` · <span class="g-cool">${cool} in cooldown</span>` : "") +
-    (bad ? ` · <span class="g-bad">${bad} problem${bad === 1 ? "" : "s"}</span>` : "");
+    (bad ? ` · <span class="g-bad">${bad} problem${bad === 1 ? "" : "s"}</span>` : "") +
+    (stoppedIn(list) ? ` · ${stoppedIn(list) === list.length ? "all stopped" : `${stoppedIn(list)} stopped`}` : "");
   return `<button class="gtoggle" aria-expanded="${!shut}" title="${shut ? "Expand" : "Collapse"}" onclick='toggleGroup(${esc(JSON.stringify(k))})'><span class="chev">▶</span><span class="gname">${esc(label)}</span></button><span class="gmeta">${meta}</span>`;
 }
 function groupRow(project, list) {
-  if (!project) return `<tr class="grp"><td colspan="4">${groupHead("", "Not in a Compose project", list)}</td></tr>`;
+  if (!project) return `<tr class="${grpClass(list)}"><td colspan="4">${groupHead("", "Not in a Compose project", list)}</td></tr>`;
   const all = DATA.filter(c => c.project === project && c.eligible);
   const ups = all.filter(canUpdate).length, p = esc(JSON.stringify(project));
   const dis = (RUN || optimistic || all.some(c => busy(c.job))) ? "disabled" : "";
-  return `<tr class="grp"><td colspan="3">${groupHead(project, project, list)}</td>
+  return `<tr class="${grpClass(list)}"><td colspan="3">${groupHead(project, project, list)}</td>
     <td><div class="actions">${all.length ? `<button ${dis} title="Check every container of ${esc(project)}" onclick='startRun("check", ${p})'>Check</button>
     <button ${dis} class="${ups ? "primary" : ""}" title="Update ${esc(project)} in dependency order" onclick='startRun("update", ${p})'>Update</button>` : ""}</div></td></tr>`;
 }
