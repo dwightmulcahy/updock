@@ -335,6 +335,10 @@ class Docker:
         if r.status_code != 204:
             raise http_error(r, r.text)
 
+    def list_images(self):
+        """Local images (no intermediate layers): Id, RepoTags, RepoDigests, Created."""
+        return self._req("GET", "/images/json")
+
     def tag_image(self, src, ref):
         """Point tag `ref` (repo:tag) at image `src`."""
         repo, tag = split_ref(ref)

@@ -145,6 +145,13 @@ def test_create_connect_remove(mock_docker):
     assert s["requests"][-1].url.path == "/images/sha256:old"
 
 
+def test_list_images(mock_docker):
+    d, s = mock_docker
+    s["handler"] = lambda r: json_resp([{"Id": "sha256:a", "Created": 1}])
+    assert d.list_images() == [{"Id": "sha256:a", "Created": 1}]
+    assert s["requests"][-1].method == "GET" and s["requests"][-1].url.path == "/images/json"
+
+
 @pytest.mark.parametrize("code", [204, 304])
 def test_stop_start_ok(mock_docker, code):
     d, s = mock_docker

@@ -21,7 +21,7 @@ Self-hosted auto-updater for Docker containers, with a web UI to check, update o
 - **Safe updates**: digest checks without pulling, health-checked recreates, automatic rollback,
   Compose-aware ordering and `depends_on` restarts ([how it works](docs/how-it-works.md)).
 - **Control what moves**: semver tag following, approval for bigger version steps, image cooldown,
-  pin / monitor-only / protected containers, maintenance windows, per-container schedules and stop timeouts
+  pin / monitor-only / protected containers, maintenance windows, per-container schedules, stop timeouts and image retention
   ([configuration](docs/configuration.md)).
 - **Web UI**: live progress, per-container versions, release-note links, logs and a health tab ([UI](docs/ui.md)).
 - **Lifecycle hooks, health monitor and self-update** ([how it works](docs/how-it-works.md)).

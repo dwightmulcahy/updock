@@ -685,6 +685,7 @@ const FILTERS = {
 };
 // ---- cooldown: a newer image that waits until it's old enough ----
 let AUTO = true;  // scheduled runs apply updates (false: they only check)
+let CLEANUP = true;  // UPDOCK_CLEANUP: remove the replaced image after an update
 function inCooldown(c) { return !!(c.update_available && c.eligible && c.cooldown); }
 // an update you can apply now (Updates chip, group counts); cooldown ones have their own chip
 function canUpdate(c) { return !!(c.update_available && c.eligible && !c.cooldown); }
@@ -790,7 +791,7 @@ function detailRow(c) {
   const lat = c.latest ? (c.current && c.latest.id && c.latest.id === c.current.id ? '<span class="img">same as running</span>'
                          : imgCell(c.latest, "newer") + (c.latest.note ? `<div class="img">${esc(c.latest.note)}</div>` : "")
                            + (inCooldown(c) ? `<div class="img cool-note">◷ ${esc(coolText(c))}</div>` : "")) : '<span class="img">not checked yet</span>';
-  const flags = [c.schedule && scheduleText(c.schedule), c.stop_timeout && stopText(c.stop_timeout),
+  const flags = [c.schedule && scheduleText(c.schedule), c.stop_timeout && stopText(c.stop_timeout), c.keep_images && keepText(c.keep_images),
                  c.skip_cooldown && "no cooldown (set by an admin in the UI): newer images are applied as soon as they are found",
                  c.pinned && "pinned in the UI: scheduled runs only check it", c.monitor_only && "label updock.monitor-only: scheduled runs only check it",
                  !c.eligible && `excluded: ${c.excluded}`,
@@ -925,6 +926,7 @@ function rowMenu(ev, name) {
     { label: "Version update policy…", disabled: dis, run: () => openVersionPolicy(name) },
     { label: "Schedule…", disabled: dis, run: () => openSchedule(name) },
     { label: "Stop timeout…", disabled: dis, run: () => openStopTimeout(name) },
+    { label: "Old images…", disabled: dis, run: () => openKeepImages(name) },
     ...(c.previous ? [{ label: `Roll back to ${prevLabel(c.previous)}`, disabled: lock,
         run: () => confirm(`Roll ${name} back to ${prevLabel(c.previous)}? It will be pinned so scheduled runs don't update it again.`) && post(`/api/containers/${n}/rollback`) }] : []),
     "-",
@@ -1024,7 +1026,7 @@ async function refresh() {
     $("schedbar").classList.toggle("off", !d.next_run);
     $("whoami").hidden = !d.user; $("whoami").textContent = d.user ? `signed in as ${d.user}` : "";
     if (d.updock) { UPDOCK = d.updock; renderUpdockBadge(); }
-    DATA = d.containers; AUTO = d.auto_update !== false; GATE = d.cooldown_gate || "confirm"; ALLOW_DELETE = d.allow_delete !== false;
+    DATA = d.containers; AUTO = d.auto_update !== false; CLEANUP = d.cleanup !== false; GATE = d.cooldown_gate || "confirm"; ALLOW_DELETE = d.allow_delete !== false;
     pruneSel();
     $("nav-health").hidden = !DATA.some(c => "health" in c);
     RUN = d.run; LAST = d.last_run && d.last_run.t ? d.last_run : LAST;
@@ -1688,6 +1690,18 @@ function openStopTimeout(name) {
     placeholder: "e.g. 60, 90s or 2m (empty = use the label or the container's own)",
     value: t && t.source === "gui" ? String(t.seconds) : "",
     help: "Used whenever Updock stops or restarts this container (updates, rollbacks, health-monitor restarts, delete). Up to 60 minutes. Set here, it overrides the <code>updock.stop-timeout</code> label and survives restarts." });
+}
+const keepText = k => (k.count ? `keeps its ${k.count} newest image${k.count > 1 ? "s" : ""}` : "keeps every old image") +
+  ` (${k.source === "gui" ? "set in the UI" : "updock.keep-images label"})`;
+function openKeepImages(name) {
+  const c = DATA.find(x => x.name === name); if (!c) return;
+  const k = c.keep_images;
+  openSetting(name, { title: "Old images", path: "keep-images", key: "keep",
+    current: k ? `This container ${keepText(k)}.` : `Uses the global setting: ${CLEANUP ? "the replaced image is removed after an update" : "old images are kept"}.`,
+    label: "How many of this container's images to keep (the running one included)",
+    placeholder: "e.g. 3 (0 = keep all; empty = use the label or the global setting)",
+    value: k && k.source === "gui" ? String(k.count) : "",
+    help: "After each update Updock keeps this many of the newest local images of the container's repository and removes older ones; saving here also cleans up now. Images another container uses, or that another repository tags, are never removed. Set here, it overrides the <code>updock.keep-images</code> label and <code>UPDOCK_CLEANUP</code>, and survives restarts." });
 }
 function openVersionPolicy(name) {
   const c = DATA.find(x => x.name === name); if (!c) return;

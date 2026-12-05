@@ -11,7 +11,7 @@
 | List registry tags | `GET /api/containers/{name}/tags` |
 | Deploy a specific tag | `POST /api/containers/{name}/deploy?tag=1.2.3` |
 | Registry details for one tag | `GET /api/containers/{name}/tags/{tag}` |
-| Own schedule / stop timeout (admin; `""` clears) | `POST /api/containers/{name}/schedule` `{"schedule": "0 2 * * 0"}`, `POST /api/containers/{name}/stop-timeout` `{"timeout": "2m"}`, each with `"password": "…"` |
+| Own schedule / stop timeout / images to keep (admin; `""` clears) | `POST /api/containers/{name}/schedule` `{"schedule": "0 2 * * 0"}`, `POST /api/containers/{name}/stop-timeout` `{"timeout": "2m"}`, `POST /api/containers/{name}/keep-images` `{"keep": "3"}`, each with `"password": "…"` |
 | Pin / unpin | `POST /api/containers/{name}/pin?pinned=true\|false` |
 | Check / update all | `POST /api/check-all`, `POST /api/update-all` |
 | Check / update selected | `POST /api/selected/check`, `POST /api/selected/update` with `{"names": [...]}`; add `"override_cooldown": true, "password": "…"` to skip the cooldown |

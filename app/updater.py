@@ -28,6 +28,8 @@ ALLOW_LABEL = "updock.allow"
 SCHEDULE_LABEL = "updock.schedule"
 STOP_TIMEOUT_LABEL = "updock.stop-timeout"
 MAX_STOP_TIMEOUT = 3600  # seconds
+KEEP_IMAGES_LABEL = "updock.keep-images"
+MAX_KEEP_IMAGES = 50
 BACKGROUND_WAIT = 60  # seconds a request waits for a check-on-start of the same container
 SCOPE_LABEL = "updock.scope"
 MONITOR_ONLY_LABEL = "updock.monitor-only"
@@ -232,6 +234,14 @@ def parse_stop_timeout(text):
     return seconds
 
 
+def parse_keep_images(text):
+    """'3' -> 3 images to keep (the running one included); '0' = keep them all."""
+    t = str(text).strip()
+    if not t.isdigit() or int(t) > MAX_KEEP_IMAGES:
+        raise ValueError(f"keep-images {text!r} must be a whole number from 0 to {MAX_KEEP_IMAGES}")
+    return int(t)
+
+
 def base_repo(ref):
     return split_ref(ref)[0].split("@", 1)[0]
 
@@ -395,6 +405,7 @@ class Updater:
             row["version_policy"] = self.version_policy(name, stub)
             row["schedule"] = self.schedule_info(name, c.get("Labels"))
             row["stop_timeout"] = self.stop_timeout_info(name, c.get("Labels"))
+            row["keep_images"] = self.keep_images_info(name, c.get("Labels"))
             if row.get("update_available") and isinstance(row.get("latest"), dict):
                 row["cooldown"] = self.cooldown_info(name, stub)
                 row["approval"] = self.approval_info(name, stub)
@@ -547,6 +558,60 @@ class Updater:
             self._log(f"stop timeout set to {seconds}s" if text else "stop timeout cleared",
                       logging.WARNING, name, "stop-timeout")
             return self.stop_timeout_info(name, ctr["Config"].get("Labels"))
+
+    def keep_images_info(self, name, labels):
+        """How many of this container's images to keep, {"count", "source"}: set in the UI
+        (wins) or by label updock.keep-images; None = UPDOCK_CLEANUP. 0 = keep them all.
+        An invalid label is warned about once and ignored."""
+        override = self.state.get(name, {}).get("keep_images_override")
+        if override is not None:
+            return {"count": override, "source": "gui"}
+        raw = str((labels or {}).get(KEEP_IMAGES_LABEL) or "").strip()
+        if not raw:
+            return None
+        try:
+            return {"count": parse_keep_images(raw), "source": "label"}
+        except ValueError as e:
+            key = f"{name}:keep-images"
+            if key not in self._bad_labels:
+                self._bad_labels.add(key)
+                self._log(f"invalid {KEEP_IMAGES_LABEL}={raw!r} ({e}); using UPDOCK_CLEANUP",
+                          logging.WARNING, name, "cleanup")
+            return None
+
+    def set_keep_images(self, name, text):
+        """Set ("3") or clear ("") how many images to keep from the UI, then prune now."""
+        text = (text or "").strip()
+        count = parse_keep_images(text) if text else None
+        with self.locks[name]:
+            ctr = self.d.inspect(name)
+            self._set(name, keep_images_override=count)
+            self._log(f"keep {count or 'all'} image(s)" if text else "image retention cleared",
+                      logging.WARNING, name, "cleanup")
+            info = self.keep_images_info(name, ctr["Config"].get("Labels"))
+            if info and info["count"]:
+                self.prune_images(name, ctr["Config"]["Image"], info["count"], ctr["Image"])
+            return info
+
+    def _removes_old_image(self, name, ctr):
+        """Does an update delete the image it replaces? (for notifications)"""
+        keep = self.keep_images_info(name, ctr["Config"].get("Labels"))
+        return keep["count"] == 1 if keep else self.cleanup
+
+    def prune_images(self, name, ref, keep, current):
+        """Keep `current` and the keep-1 newest other local images of ref's repository;
+        remove older ones (each skipped if a container uses it or another repo tags it).
+        Returns how many were removed."""
+        repo = parse_repo(ref)
+        mine = [i for i in self.d.list_images() if i["Id"] != current and any(
+            parse_repo(r) == repo for r in (i.get("RepoTags") or []) + (i.get("RepoDigests") or []))]
+        mine.sort(key=lambda i: i.get("Created") or 0, reverse=True)
+        old = mine[keep - 1:]
+        removed = sum(bool(self.remove_old_image(i["Id"], ref)) for i in old)
+        if old:
+            self._log(f"kept {min(len(mine), keep - 1) + 1} image(s), removed {removed} older",
+                      container=name, event="cleanup")
+        return removed
 
     def set_schedule(self, name, expr):
         """Set (cron) or clear ("") the container's own schedule from the UI."""
@@ -927,7 +992,7 @@ class Updater:
                       event="update" if avail else "recreate")
             if avail:
                 self.notifier.notify("update", name, change, {
-                    **details, "cleanup": self.cleanup,
+                    **details, "cleanup": self._removes_old_image(name, ctr),
                     "duration": time.time() - self.state[name]["job_started"]})
         self._locked(name, self._with_check_hooks(name, job))
 
@@ -1370,9 +1435,14 @@ class Updater:
             self.run_hook(self.d.inspect(new_id), "post-update")
         for d in deps:
             self._recreate_dependent(d, new_id, dep_running[d["Id"]], name)
-        if cleanup and self.cleanup and self.d.inspect(new_id)["Image"] != old_img:
-            self._set(name, step="cleanup", message="Removing the old image")
-            self.remove_old_image(old_img, ref)
+        new_img = self.d.inspect(new_id)["Image"]
+        keep = self.keep_images_info(name, ctr["Config"].get("Labels"))
+        if cleanup and new_img != old_img and (keep["count"] if keep else self.cleanup):
+            self._set(name, step="cleanup", message="Removing old images")
+            if keep:
+                self.prune_images(name, ref, keep["count"], new_img)
+            else:
+                self.remove_old_image(old_img, ref)
         return new_id
 
     def _safe_hook(self, cid, hook):

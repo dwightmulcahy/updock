@@ -10,7 +10,7 @@ Values are trimmed (trailing spaces or a Windows line ending in an env file are 
 | `UPDOCK_WINDOW` | empty | Maintenance window like `02:00-05:00` (may cross midnight): scheduled runs outside it only check |
 | `TZ` | `UTC` | Time zone for the cron expression and window, e.g. `America/Costa_Rica` |
 | `UPDOCK_AUTO_UPDATE` | `true` | `false` = scheduled runs only check |
-| `UPDOCK_CLEANUP` | `true` | Delete the superseded image after an update |
+| `UPDOCK_CLEANUP` | `true` | Delete the superseded image after an update (per container: label `updock.keep-images`, see [old image cleanup](how-it-works.md#old-image-cleanup)) |
 | `UPDOCK_INCLUDE_STOPPED` | `false` | Let scheduled runs update stopped containers too (they stay stopped unless revived) |
 | `UPDOCK_REVIVE_STOPPED` | `false` | Start a stopped container after its image was updated; label `updock.revive=true\|false` overrides per container |
 | `UPDOCK_EXCLUDE` | empty | Container names to leave alone (globs, comma-separated) |
