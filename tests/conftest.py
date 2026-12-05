@@ -121,6 +121,14 @@ class FakeDocker:
                 c["State"] = {**c.get("State", {}), "Running": True}
         self.started = getattr(self, "started", []) + [cid]
 
+    def pause(self, cid):
+        self._maybe_fail("pause")
+        self.paused = getattr(self, "paused", []) + [cid]
+
+    def unpause(self, cid):
+        self._maybe_fail("unpause")
+        self.unpaused = getattr(self, "unpaused", []) + [cid]
+
     def rename(self, cid, name):
         self._maybe_fail(f"rename:{name}")
         old, c = self._find(cid)

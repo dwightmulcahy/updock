@@ -123,6 +123,21 @@ def test_actions(client, up):
     assert r.json() == {"queued": True}
 
 
+@pytest.mark.parametrize("action", ["start", "stop", "restart", "pause", "unpause"])
+def test_power_endpoints(client, up, action):
+    up.protected.return_value = False
+    assert client.post(f"/api/containers/web/{action}").status_code == 202
+    up.power.assert_called_with("web", action)
+
+
+def test_power_refused(client, up):
+    up.protected.return_value = True
+    assert client.post("/api/containers/db/stop").status_code == 409
+    up.protected.return_value = False
+    up.d.inspect.side_effect = KeyError("nope")
+    assert client.post("/api/containers/nope/restart").status_code == 404
+
+
 def test_update_by_image(client, up):
     assert client.post("/api/update").status_code == 422
     assert client.post("/api/update", params={"image": ",".join(["x"] * 501)}).status_code == 422

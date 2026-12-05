@@ -161,6 +161,19 @@ def test_stop_start_ok(mock_docker, code):
     d.start("id")
 
 
+def test_pause_unpause(mock_docker):
+    d, s = mock_docker
+    s["handler"] = lambda r: httpx.Response(204)
+    d.pause("id")
+    assert s["requests"][-1].url.path == "/containers/id/pause"
+    d.unpause("id")
+    assert s["requests"][-1].url.path == "/containers/id/unpause"
+    s["handler"] = lambda r: httpx.Response(409, text="not running")
+    for m in (d.pause, d.unpause):
+        with pytest.raises(DockerError):
+            m("id")
+
+
 @pytest.mark.parametrize("method", ["stop", "start"])
 def test_stop_start_error(mock_docker, method):
     d, s = mock_docker

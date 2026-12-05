@@ -12,6 +12,7 @@
 | Deploy a specific tag | `POST /api/containers/{name}/deploy?tag=1.2.3` |
 | Registry details for one tag | `GET /api/containers/{name}/tags/{tag}` |
 | Own schedule / stop timeout / images to keep (admin; `""` clears) | `POST /api/containers/{name}/schedule` `{"schedule": "0 2 * * 0"}`, `POST /api/containers/{name}/stop-timeout` `{"timeout": "2m"}`, `POST /api/containers/{name}/keep-images` `{"keep": "3"}`, each with `"password": "…"` |
+| Start / stop / restart / pause / unpause | `POST /api/containers/{name}/start` (`stop`, `restart`, `pause`, `unpause`) |
 | Pin / unpin | `POST /api/containers/{name}/pin?pinned=true\|false` |
 | Check / update all | `POST /api/check-all`, `POST /api/update-all` |
 | Update every container running an image (CI webhook) | `POST /api/update?image=repo[:tag],…` (`&check=true` only checks); 202 with the matched `containers`, 404 if none |

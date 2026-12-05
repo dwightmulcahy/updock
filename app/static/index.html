@@ -628,6 +628,16 @@ const imgCell = (i, cls = "") => !i ? '<span class="img">—</span>' : `<div cla
   ${i.created ? `<div>built ${esc(new Date(i.created).toLocaleDateString())}</div>` : ""}
   ${safeUrl(i.changelog) ? `<div><a class="notes" href="${esc(i.changelog)}" target="_blank" rel="noopener noreferrer">release notes ↗</a></div>` : ""}</div>`;
 
+// start / stop / restart / pause: never for protected containers; Updock never stops itself
+function powerItems(c, n) {
+  const off = busy(c.job) || !!c.protected, self = c.excluded === "this is Updock";
+  const act = (a, ask) => () => (!ask || confirm(ask)) && post(`/api/containers/${n}/${a}`);
+  if (c.state === "paused") return [{ label: "Unpause", disabled: off, run: act("unpause") }];
+  if (c.state !== "running") return [{ label: "Start", disabled: off, run: act("start") }];
+  return [{ label: "Restart", disabled: off || self, run: act("restart", `Restart ${c.name}?`) },
+          { label: "Pause", disabled: off || self, run: act("pause") },
+          { label: "Stop…", disabled: off || self, run: act("stop", `Stop ${c.name}? It stays stopped until you start it again.`) }];
+}
 let vname = null;
 async function openVersions(name) {
   vname = name;
@@ -925,6 +935,7 @@ function rowMenu(ev, name) {
     { label: "Check now", disabled: dis, run: () => post(`/api/containers/${n}/check`) },
     { label: c.update_available ? "Update now" : "Update (pull & apply if newer)", disabled: lock, run: () => c.update_available && c.approval ? openApproval(name) : c.update_available && c.cooldown ? openCooldown(name) : post(`/api/containers/${n}/update`) },
     { label: "Recreate (same image)", disabled: lock, run: () => confirm(`Recreate ${name} with its current image?`) && post(`/api/containers/${n}/update?force=true`) },
+    ...powerItems(c, n),
     { label: "Versions…", disabled: lock, run: () => openVersions(name) },
     { label: "Version update policy…", disabled: dis, run: () => openVersionPolicy(name) },
     { label: "Schedule…", disabled: dis, run: () => openSchedule(name) },

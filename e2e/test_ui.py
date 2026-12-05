@@ -1,4 +1,5 @@
 import re
+import time
 from datetime import UTC
 
 from playwright.sync_api import expect
@@ -68,6 +69,24 @@ def test_row_menu(page):
     expect(menu).to_contain_text("Versions…")
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
+
+
+def test_power_actions_from_the_menu(page, up):
+    r = row(page, "web")
+    r.locator("button.more").click()
+    for label in ("Restart", "Pause", "Stop…"):
+        expect(page.locator("#menu").get_by_role("button", name=label)).to_be_visible()
+    page.once("dialog", lambda d: d.accept())
+    page.locator("#menu").get_by_role("button", name="Stop…").click()
+    deadline = time.time() + 5
+    while not getattr(up.d, "stopped", None) and time.time() < deadline:
+        time.sleep(0.05)
+    assert up.d.stopped == [up.d.ctrs["web"]["Id"]]
+    up.d.ctrs["web"]["State"] = {"Running": False}
+    page.reload()
+    row(page, "web").locator("button.more").click()
+    expect(page.locator("#menu").get_by_role("button", name="Start")).to_be_visible()
+    expect(page.locator("#menu").get_by_role("button", name="Restart")).to_have_count(0)
 
 
 def test_versions_dialog_lists_tags(page):
