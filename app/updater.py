@@ -1810,6 +1810,23 @@ class Updater:
         return sorted({(c.get("Labels") or {}).get(COMPOSE_PROJECT)
                        for c in self.d.containers(all=True)} - {None, ""})
 
+    def names_for_images(self, images):
+        """Eligible containers running one of `images` ('repo' = any tag of it, 'repo:tag'
+        = that tag; Docker Hub names may be short or full). Stopped ones count only with
+        UPDOCK_INCLUDE_STOPPED. For webhooks from CI after pushing an image."""
+        wanted = []
+        for ref in images:
+            repo, tag = split_ref(ref.strip())
+            tag = tag if ":" in ref.rsplit("/", 1)[-1] else None  # 'repo' alone: any tag
+            wanted.append((parse_repo(repo), tag))
+        out = set()
+        for c in self.d.containers(all=self.include_stopped):
+            repo, tag = split_ref(c["Image"])
+            if self.eligible(c) and tag and any(
+                    parse_repo(repo) == w and t in (None, tag) for w, t in wanted):
+                out.add(c["Names"][0].lstrip("/"))
+        return sorted(out)
+
     def run_all(self, update=True, project=None, names=None, override_cooldown=False,
                 skip_own_schedule=False):
         """Check (or update) every eligible container, Compose dependencies first.
