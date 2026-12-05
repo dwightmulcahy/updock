@@ -129,6 +129,11 @@ class FakeDocker:
         self._maybe_fail("unpause")
         self.unpaused = getattr(self, "unpaused", []) + [cid]
 
+    def logs(self, cid, tail=200):
+        self._maybe_fail("logs")
+        self.logs_tail = tail
+        return "2026-12-05T10:00:00Z hello\n2026-12-05T10:00:01Z world\n"
+
     def rename(self, cid, name):
         self._maybe_fail(f"rename:{name}")
         old, c = self._find(cid)

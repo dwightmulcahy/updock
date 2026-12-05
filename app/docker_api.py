@@ -301,6 +301,14 @@ class Docker:
         code = self._req("GET", f"/exec/{eid}/json").get("ExitCode")
         return code, demux(raw[:max_output])
 
+    def logs(self, cid, tail=200, max_bytes=2_000_000):
+        """The last `tail` lines of a container's stdout + stderr, with timestamps."""
+        r = self.c.get(f"/containers/{cid}/logs", timeout=httpx.Timeout(10, read=30),
+                       params={"stdout": 1, "stderr": 1, "tail": tail, "timestamps": 1})
+        if r.status_code != 200:
+            raise http_error(r, r.text)
+        return demux(r.content)[-max_bytes:]  # newest output wins if it's huge
+
     def disk_usage(self):
         """Docker image storage: {'used': bytes, 'reclaimable': bytes, 'images': n}."""
         df = self._req("GET", "/system/df", params={"type": "image"})

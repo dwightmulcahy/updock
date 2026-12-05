@@ -23,7 +23,7 @@ Self-hosted auto-updater for Docker containers, with a web UI to check, update o
 - **Control what moves**: semver tag following with regex include/exclude/transform, approval for bigger version steps, image cooldown,
   pin / monitor-only / protected containers, maintenance windows, per-container schedules, stop timeouts and image retention
   ([configuration](docs/configuration.md)).
-- **Web UI**: live progress, per-container versions, start/stop/restart, release-note links, logs and a health tab ([UI](docs/ui.md)).
+- **Web UI**: live progress, per-container versions, start/stop/restart, Docker logs and inspect, release-note links, logs and a health tab ([UI](docs/ui.md)).
 - **Lifecycle hooks, health monitor and self-update** ([how it works](docs/how-it-works.md)).
 - **Notifications** by email, ntfy, Gotify, Discord, Slack, Mattermost, Telegram, Pushover, Matrix,
   webhooks or any Apprise service; Prometheus metrics and a dashboard summary API

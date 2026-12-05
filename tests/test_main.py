@@ -180,6 +180,27 @@ def test_scheduled_prune(up, monkeypatch, caplog):
     assert "scheduled image prune skipped: busy" in caplog.text
 
 
+def test_container_logs_and_inspect_endpoints(client, up):
+    from app.docker_api import DockerError
+    up.container_logs.return_value = {"name": "web", "tail": 200, "text": "hi"}
+    assert client.get("/api/containers/web/logs").json()["text"] == "hi"
+    up.container_logs.assert_called_with("web", 200)
+    client.get("/api/containers/web/logs", params={"tail": "1000"})
+    up.container_logs.assert_called_with("web", 1000)
+    for bad in ("0", "5001", "lots"):
+        assert client.get("/api/containers/web/logs", params={"tail": bad}).status_code == 422
+    up.container_logs.side_effect = DockerError(404, "no such container")
+    assert client.get("/api/containers/nope/logs").status_code == 404
+    up.container_logs.side_effect = DockerError(500, "boom")
+    assert client.get("/api/containers/web/logs").status_code == 502
+    up.container_inspect.return_value = {"Id": "abc"}
+    assert client.get("/api/containers/web/inspect").json() == {"Id": "abc"}
+    up.container_inspect.side_effect = DockerError(404, "no such container")
+    assert client.get("/api/containers/nope/inspect").status_code == 404
+    up.container_inspect.side_effect = DockerError(500, "boom")
+    assert client.get("/api/containers/web/inspect").status_code == 502
+
+
 def _auth(u, p):
     return {"Authorization": "Basic " + base64.b64encode(f"{u}:{p}".encode()).decode()}
 

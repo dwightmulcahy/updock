@@ -334,6 +334,21 @@ def _exec_handler(start_resp, code=0):
     return h
 
 
+def test_logs(mock_docker):
+    d, s = mock_docker
+    frame = lambda kind, text: bytes([kind, 0, 0, 0]) + len(text).to_bytes(4, "big") + text  # noqa: E731
+    s["handler"] = lambda r: httpx.Response(200, content=frame(1, b"out\n") + frame(2, b"err\n"))
+    assert d.logs("id", 50) == "out\nerr\n"
+    q = s["requests"][-1].url.params
+    assert s["requests"][-1].url.path == "/containers/id/logs"
+    assert (q["tail"], q["timestamps"], q["stdout"], q["stderr"]) == ("50", "1", "1", "1")
+    s["handler"] = lambda r: httpx.Response(200, content=b"tty line\n" * 10)
+    assert d.logs("id", max_bytes=9) == "tty line\n"  # the newest output is kept
+    s["handler"] = lambda r: httpx.Response(404, text="no such container")
+    with pytest.raises(DockerError):
+        d.logs("id")
+
+
 def test_exec_run(mock_docker):
     d, s = mock_docker
     s["handler"] = _exec_handler(lambda r: httpx.Response(200, content=frame(1, b"hi\n")), 3)

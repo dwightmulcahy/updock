@@ -43,6 +43,7 @@ HEALTH_URL_LABEL = "updock.health-url"
 PROTECTED_LABEL = "updock.protected"
 DEPENDS_LABEL = "updock.depends-on"
 TRUE = {"1", "true", "yes", "on"}
+SECRET_ENV = re.compile(r"pass|secret|token|key|auth|credential|cookie|session|private", re.I)
 POWER_ACTIONS = {"start": "started", "stop": "stopped", "restart": "restarted",
                  "pause": "paused", "unpause": "unpaused"}
 SELF_LABEL = "updock.self"
@@ -970,6 +971,22 @@ class Updater:
         finally:
             self._set(name, step=None, health_until=None)
             lock.release()
+
+    def container_logs(self, name, tail=200):
+        """{"name", "tail", "text"}: the container's own output (docker logs)."""
+        ctr = self.d.inspect(name)
+        return {"name": name, "tail": tail, "text": self.d.logs(ctr["Id"], tail)}
+
+    def container_inspect(self, name):
+        """docker inspect, with environment values that look secret replaced by •••."""
+        ctr = self.d.inspect(name)
+        env = []
+        for item in (ctr.get("Config") or {}).get("Env") or []:
+            key, sep, _ = item.partition("=")
+            env.append(f"{key}=•••" if sep and SECRET_ENV.search(key) else item)
+        if ctr.get("Config"):
+            ctr["Config"]["Env"] = env
+        return ctr
 
     def is_self(self, ctr):
         labels = ctr["Config"].get("Labels") or {}
