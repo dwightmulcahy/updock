@@ -984,6 +984,9 @@ class Updater:
         latest = self.state[name].get("latest") or {}
         label = latest.get("version") or latest.get("id") or "new image"
         created = parse_timestamp(latest.get("created"))
+        if created is None and latest.get("note"):
+            return ("cooldown: the new image's details couldn't be read yet; "
+                    "not applying it until a later check reads them")
         if created is None:
             return f"cooldown: {label} has no build date; not applying it automatically"
         age = time.time() - created.timestamp()

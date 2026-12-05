@@ -1278,6 +1278,19 @@ def test_cooldown_info_without_build_date(cup, fake):
     assert Updater(fake, registry=u.registry).cooldown_info("web", fake.inspect("web")) is None
 
 
+def test_cooldown_holds_image_whose_details_could_not_be_read(cup, fake):
+    u = cup(None)
+    u.registry.info_fail = RuntimeError("rate-limited by lscr.io")
+    u.update("web", scheduled=True)
+    st = u.state["web"]
+    assert st["job"] == "cooldown" and "pull" not in fake.calls
+    assert "details couldn't be read yet" in st["message"]
+    u.registry.info_fail = None  # the next check reads them: normal cooldown by build date
+    u.registry._info["created"] = _iso(2 * 86400)
+    u.update("web", scheduled=True)
+    assert u.state["web"]["job"] == "updated"
+
+
 def test_cooldown_label_overrides_and_disables(cup, fake):
     u = cup(_iso(3600), cooldown=0, labels={"updock.cooldown": "2h"})
     u.update("web", scheduled=True)
