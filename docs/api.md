@@ -14,6 +14,7 @@
 | Own schedule / stop timeout / images to keep (admin; `""` clears) | `POST /api/containers/{name}/schedule` `{"schedule": "0 2 * * 0"}`, `POST /api/containers/{name}/stop-timeout` `{"timeout": "2m"}`, `POST /api/containers/{name}/keep-images` `{"keep": "3"}`, each with `"password": "…"` |
 | Pin / unpin | `POST /api/containers/{name}/pin?pinned=true\|false` |
 | Check / update all | `POST /api/check-all`, `POST /api/update-all` |
+| Update every container running an image (CI webhook) | `POST /api/update?image=repo[:tag],…` (`&check=true` only checks); 202 with the matched `containers`, 404 if none |
 | Check / update selected | `POST /api/selected/check`, `POST /api/selected/update` with `{"names": [...]}`; add `"override_cooldown": true, "password": "…"` to skip the cooldown |
 | Health monitor | `GET /api/health`, `GET /api/health/history`, `POST /api/health/check` |
 | Self-update | `GET /api/self`, `POST /api/self/check`, `POST /api/self/update` |
@@ -28,6 +29,11 @@
 Webhook example (e.g. from CI after pushing an image), with an API token so scripts don't need the UI password:
 ```sh
 curl -H "Authorization: Bearer $UPDOCK_API_TOKEN" -X POST http://host:8080/api/containers/myapp/update
+```
+
+After pushing a new image, CI can update every container that runs it, without knowing their names. `?image=ghcr.io/me/app` matches any tag of that repository, `?image=ghcr.io/me/app:1.2` only that tag; Docker Hub names may be short (`redis`) or full (`docker.io/library/redis`). Only containers Updock manages are matched (stopped ones only with `UPDOCK_INCLUDE_STOPPED=true`), and the run follows the rules of **Update all**: Compose order, cooldown, version policy, pinned / monitor-only / protected containers only checked.
+```sh
+curl -H "Authorization: Bearer $UPDOCK_API_TOKEN" -X POST "http://host:8080/api/update?image=ghcr.io/me/app"
 ```
 
 `UPDOCK_API_TOKEN` is accepted as `Authorization: Bearer …` on `/api/*` and `/metrics` only (never for the UI page); a wrong token is rejected rather than falling back to the password. It's an alternative to the password, so set `UPDOCK_PASSWORD` too.

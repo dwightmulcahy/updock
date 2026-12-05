@@ -1202,6 +1202,23 @@ def project_run(request):
     return bg(up.run_all, action == "update", project)
 
 
+@route("/api/update", "POST")
+def update_by_image(request):
+    """Update every container that runs one of ?image=repo[:tag],… (e.g. a webhook from CI
+    after pushing it), with the rules of Update all. ?check=true only checks."""
+    images = [i for i in request.query_params.get("image", "").split(",") if i.strip()]
+    if not images:
+        raise HTTPException(422, "give ?image=repo or ?image=repo:tag (comma-separated)")
+    if len(images) > MAX_SELECTED:
+        raise HTTPException(422, f"at most {MAX_SELECTED} images per request")
+    names = up.names_for_images(images)
+    if not names:
+        raise HTTPException(404, f"no managed container runs {', '.join(images)}")
+    no_run_in_progress()
+    bg(up.run_all, not q_bool(request, "check", False), None, names)
+    return JSONResponse({"queued": True, "containers": names}, status_code=202)
+
+
 @route("/api/update-all", "POST")
 def update_all(request):
     no_run_in_progress()

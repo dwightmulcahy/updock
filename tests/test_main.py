@@ -123,6 +123,21 @@ def test_actions(client, up):
     assert r.json() == {"queued": True}
 
 
+def test_update_by_image(client, up):
+    assert client.post("/api/update").status_code == 422
+    assert client.post("/api/update", params={"image": ",".join(["x"] * 501)}).status_code == 422
+    up.names_for_images.return_value = []
+    r = client.post("/api/update", params={"image": "ghcr.io/me/app"})
+    assert r.status_code == 404 and "no managed container runs ghcr.io/me/app" in r.json()["detail"]
+    up.names_for_images.return_value = ["api", "worker"]
+    r = client.post("/api/update", params={"image": "ghcr.io/me/app, redis:7"})
+    assert r.status_code == 202 and r.json() == {"queued": True, "containers": ["api", "worker"]}
+    up.names_for_images.assert_called_with(["ghcr.io/me/app", " redis:7"])
+    up.run_all.assert_called_with(True, None, ["api", "worker"])
+    client.post("/api/update", params={"image": "redis", "check": "true"})
+    up.run_all.assert_called_with(False, None, ["api", "worker"])
+
+
 def _auth(u, p):
     return {"Authorization": "Basic " + base64.b64encode(f"{u}:{p}".encode()).decode()}
 

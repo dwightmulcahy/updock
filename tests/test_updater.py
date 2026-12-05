@@ -485,6 +485,28 @@ class FakeRegistry:
         return self._tags
 
 
+def test_names_for_images(fake, monkeypatch):
+    monkeypatch.setenv("HOSTNAME", "selfhost")
+    fake.add(make_ctr())  # test/app:latest
+    fake.add(make_ctr(name="api", cid="a" * 64, image="ghcr.io/me/api:1.2",
+                      Config={**make_ctr()["Config"], "Image": "ghcr.io/me/api:1.2"}))
+    fake.add(make_ctr(name="cache", cid="c" * 64, image="redis:7",
+                      Config={**make_ctr()["Config"], "Image": "redis:7"}))
+    fake.add(make_ctr(name="off", cid="o" * 64, image="redis:7", State={"Running": False},
+                      Config={**make_ctr()["Config"], "Image": "redis:7"}))
+    fake.add(make_ctr(name="skip", cid="s" * 64, image="redis:7",
+                      Config={**make_ctr()["Config"], "Image": "redis:7",
+                              "Labels": {"updock.enable": "false"}}))
+    fake.add(make_ctr(name="pinned", cid="p" * 64, image="redis@sha256:abc",
+                      Config={**make_ctr()["Config"], "Image": "redis@sha256:abc"}))
+    u = Updater(fake)
+    assert u.names_for_images(["test/app"]) == ["web"]
+    assert u.names_for_images(["docker.io/library/redis"]) == ["cache"]  # full Hub name
+    assert u.names_for_images(["redis:6", "ghcr.io/me/api:1.2"]) == ["api"]
+    assert u.names_for_images(["ghcr.io/me/api:1.3", "nope"]) == []
+    assert Updater(fake, include_stopped=True).names_for_images(["redis:7"]) == ["cache", "off"]
+
+
 def test_tags_lists_registry(fake):
     fake.add(make_ctr())
     u = Updater(fake, registry=FakeRegistry(["2.0", "1.0"]))
