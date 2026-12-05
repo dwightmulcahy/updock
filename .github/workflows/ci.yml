@@ -27,9 +27,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: cp .env.example .env
       - run: docker compose -f compose.yaml config --quiet
-      - run: docker compose -f compose.qnap.yaml config --quiet
+      - run: docker compose -f compose.image.yaml config --quiet
       - run: docker compose -f compose.yaml -f examples/compose.socket-proxy.yaml config --quiet
-      - run: docker compose -f compose.qnap.yaml -f examples/compose.socket-proxy.yaml config --quiet
+      - run: docker compose -f compose.image.yaml -f examples/compose.socket-proxy.yaml config --quiet
 
   arm-v7:
     name: linux/arm/v7 image

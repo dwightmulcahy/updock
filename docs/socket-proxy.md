@@ -21,9 +21,9 @@ Run both Compose files together:
 # normal setup (builds locally)
 docker compose -f compose.yaml -f examples/compose.socket-proxy.yaml up -d
 
-# QNAP / published image
-docker compose -f compose.qnap.yaml -f examples/compose.socket-proxy.yaml pull
-docker compose -f compose.qnap.yaml -f examples/compose.socket-proxy.yaml up -d
+# published image (no build)
+docker compose -f compose.image.yaml -f examples/compose.socket-proxy.yaml pull
+docker compose -f compose.image.yaml -f examples/compose.socket-proxy.yaml up -d
 ```
 
 Use the same two `-f` flags for **every** later `docker compose` command too (`pull`,
@@ -31,7 +31,7 @@ Use the same two `-f` flags for **every** later `docker compose` command too (`p
 
 ```dotenv
 COMPOSE_FILE=compose.yaml:examples/compose.socket-proxy.yaml
-# QNAP: COMPOSE_FILE=compose.qnap.yaml:examples/compose.socket-proxy.yaml
+# published image: COMPOSE_FILE=compose.image.yaml:examples/compose.socket-proxy.yaml
 ```
 
 After that, a plain `docker compose up -d` uses both files.
