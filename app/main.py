@@ -40,7 +40,7 @@ from .schedule import Cron, Window, parse_duration
 from .selfupdate import SelfUpdateError, SelfUpdater
 from .store import Store
 from .units import parse_size, parse_threshold
-from .updater import Updater, parse_stop_timeout, protected_message
+from .updater import Updater, parse_keep_images, parse_stop_timeout, protected_message
 from .watcher import StartWatcher
 
 # Settings saved from the Settings tab take effect at the next start (see envfile.py)
@@ -564,7 +564,8 @@ def with_health(rows):
 @route("/api/containers", "GET")
 def containers(request):
     return {"containers": with_health(up.list()), "next_run": next_run["t"],
-            "auto_update": AUTO_UPDATE, "self_update": SELF.allowed, "updock": SELF.summary(),
+            "auto_update": AUTO_UPDATE, "cleanup": up.cleanup is not False,
+            "self_update": SELF.allowed, "updock": SELF.summary(),
             "schedule": schedule_info(), "run": up.run_status(), "last_run": up.last_run,
             "version": VERSION, "user": getattr(request.state, "user", None),
             "cooldown_gate": cooldown_gate(), "allow_delete": ALLOW_DELETE}
@@ -699,6 +700,23 @@ def container_stop_timeout(request):
         raise HTTPException(422, str(e))
     try:
         return up.set_stop_timeout(name, data["timeout"])
+    except DockerError as e:
+        raise HTTPException(404, f"no container {name!r}: {e}")
+
+
+@route("/api/containers/{name}/keep-images", "POST")
+def container_keep_images(request):
+    """How many of the container's images to keep ("" = label / UPDOCK_CLEANUP)."""
+    name = request.path_params["name"]
+    data = body(request, {"keep": (str, ...), "password": (str, "")}, optional=False)
+    require_admin(request, data["password"], name, "image retention change")
+    try:
+        if data["keep"].strip():
+            parse_keep_images(data["keep"])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    try:
+        return up.set_keep_images(name, data["keep"])
     except DockerError as e:
         raise HTTPException(404, f"no container {name!r}: {e}")
 

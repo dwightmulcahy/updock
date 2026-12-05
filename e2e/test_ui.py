@@ -636,6 +636,27 @@ def test_admin_sets_a_stop_timeout(page, up, monkeypatch):
     expect(page.locator("#setval")).to_have_value("120")
 
 
+def test_admin_sets_image_retention(page, up, monkeypatch):
+    from app import main
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    page.context.set_extra_http_headers({"Authorization": "Basic YWRtaW46czNjcmV0"})
+    page.reload()
+    r = row(page, "web")
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Old images…").click()
+    expect(page.locator("#setcurrent")).to_contain_text("the replaced image is removed after an update")
+    page.fill("#setval", "many")
+    page.fill("#setpass", "s3cret")
+    page.click("#setgo")
+    expect(page.locator("#setmsg")).to_contain_text("whole number")
+    page.fill("#setval", "3")
+    page.click("#setgo")
+    expect(page.locator("#setdlg")).to_be_hidden()
+    assert up.state["web"]["keep_images_override"] == 3
+    r.click()
+    expect(page.locator("tr.detail")).to_contain_text("keeps its 3 newest images (set in the UI)")
+
+
 def test_about_lists_notification_urls(page, monkeypatch):
     from app import main
     from app.notify import Notifier

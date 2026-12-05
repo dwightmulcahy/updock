@@ -54,7 +54,7 @@ def test_index(client):
 
 def test_containers(client):
     assert client.get("/api/containers").json() == {
-        "containers": [{"name": "web"}], "next_run": None, "auto_update": True,
+        "containers": [{"name": "web"}], "next_run": None, "auto_update": True, "cleanup": True,
         "version": main.VERSION, "schedule": main.schedule_info(), "run": None, "last_run": {},
         "user": None, "cooldown_gate": "confirm", "allow_delete": True, "self_update": False,
         "updock": {"version": main.VERSION, "update_available": False, "latest": None, "notes": None,
@@ -1146,6 +1146,25 @@ def test_container_stop_timeout_endpoint(client, up, monkeypatch, caplog):
     up.set_stop_timeout.assert_called_with("web", "")
     up.set_stop_timeout.side_effect = DockerError(404, "no such container")
     r = client.post("/api/containers/nope/stop-timeout", headers=h, json={"timeout": "", "password": "s3cret"})
+    assert r.status_code == 404
+
+
+def test_container_keep_images_endpoint(client, up, monkeypatch, caplog):
+    from app.docker_api import DockerError
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    h = _auth("admin", "s3cret")
+    url = "/api/containers/web/keep-images"
+    r = client.post(url, headers=h, json={"keep": "3", "password": "x"})
+    assert r.status_code == 403 and "image retention change refused" in caplog.text
+    r = client.post(url, headers=h, json={"keep": "many", "password": "s3cret"})
+    assert r.status_code == 422 and "whole number" in r.json()["detail"]
+    up.set_keep_images.return_value = {"count": 3, "source": "gui"}
+    assert client.post(url, headers=h, json={"keep": "3", "password": "s3cret"}).json()["count"] == 3
+    up.set_keep_images.assert_called_with("web", "3")
+    client.post(url, headers=h, json={"keep": "", "password": "s3cret"})
+    up.set_keep_images.assert_called_with("web", "")
+    up.set_keep_images.side_effect = DockerError(404, "no such container")
+    r = client.post("/api/containers/nope/keep-images", headers=h, json={"keep": "", "password": "s3cret"})
     assert r.status_code == 404
 
 
