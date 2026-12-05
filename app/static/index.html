@@ -609,7 +609,7 @@ const mmss = secs => { secs = Math.max(0, Math.floor(secs)); return `${Math.floo
 const safeUrl = u => typeof u === "string" && /^https?:\/\//i.test(u);
 const short = d => d ? d.replace("sha256:", "").slice(0, 12) : "";
 const imgCell = (i, cls = "") => !i ? '<span class="img">—</span>' : `<div class="img ${cls}">
-  <div class="v">${esc(i.version || "no version label")}</div>
+  <div class="v">${esc(i.version || (i.note ? "version not read yet" : "no version label"))}</div>
   <div>${[i.id ? `id <code>${esc(i.id)}</code>` : "", i.digest ? `digest <code>${esc(short(i.digest))}</code>` : ""].filter(Boolean).join(" · ")}</div>
   ${i.revision ? `<div>rev <code>${esc(i.revision)}</code></div>` : ""}
   ${i.created ? `<div>built ${esc(new Date(i.created).toLocaleDateString())}</div>` : ""}
@@ -682,6 +682,8 @@ function leftText(sec) {
 }
 function coolText(c) {
   const cd = c.cooldown, span = cd.delay ? `${Math.round(cd.delay / 3600)}h cooldown` : "cooldown";
+  if (!cd.until && c.latest?.note)
+    return `in ${span} · its version and build date couldn't be read yet, so it isn't applied automatically; the next check tries again (or use Update…)`;
   if (!cd.until) return `in ${span} · no usable build date, so it isn't applied automatically: use Update…`;
   const at = new Date(cd.until * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const left = leftText(cd.until - Date.now() / 1000);

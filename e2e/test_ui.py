@@ -419,6 +419,20 @@ def test_cooldown_shown_on_row_detail_and_filter(page, up, monkeypatch):
     page.locator("#chips").get_by_role("button", name=re.compile("^All")).click()
 
 
+def test_cooldown_with_unread_details(page, up, monkeypatch):
+    def fail(ref, platform=None):
+        raise RuntimeError("rate-limited by lscr.io")
+    monkeypatch.setattr(up.registry, "remote_info", fail)
+    up.cooldown = 86400
+    up.check_only("web")
+    page.reload()
+    row(page, "web").click()
+    d = page.locator("tr.detail")
+    expect(d.locator(".img.newer .v")).to_have_text("version not read yet")
+    expect(d.locator(".cool-note")).to_contain_text("couldn't be read yet")
+    expect(d.locator(".cool-note")).to_contain_text("the next check tries again")
+
+
 def test_cooldown_check_only_and_no_build_date(page, up, monkeypatch):
     from app import main
     _cooldown(up, monkeypatch, None)
