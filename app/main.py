@@ -40,7 +40,7 @@ from .schedule import Cron, Window, parse_duration
 from .selfupdate import SelfUpdateError, SelfUpdater
 from .store import Store
 from .units import parse_size, parse_threshold
-from .updater import Updater, protected_message
+from .updater import Updater, parse_stop_timeout, protected_message
 from .watcher import StartWatcher
 
 # Settings saved from the Settings tab take effect at the next start (see envfile.py)
@@ -682,6 +682,23 @@ def container_schedule(request):
         raise HTTPException(422, f"invalid cron expression: {e}")
     try:
         return up.set_schedule(name, data["schedule"])
+    except DockerError as e:
+        raise HTTPException(404, f"no container {name!r}: {e}")
+
+
+@route("/api/containers/{name}/stop-timeout", "POST")
+def container_stop_timeout(request):
+    """Override how long Docker waits for the container to stop ("" = label / its own)."""
+    name = request.path_params["name"]
+    data = body(request, {"timeout": (str, ...), "password": (str, "")}, optional=False)
+    require_admin(request, data["password"], name, "stop timeout change")
+    try:
+        if data["timeout"].strip():
+            parse_stop_timeout(data["timeout"])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    try:
+        return up.set_stop_timeout(name, data["timeout"])
     except DockerError as e:
         raise HTTPException(404, f"no container {name!r}: {e}")
 

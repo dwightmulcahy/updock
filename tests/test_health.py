@@ -118,6 +118,15 @@ def test_restart_after_n_failures_and_give_up(env, caplog):
     assert any(e.get("restart") for e in hm.history)
 
 
+def test_restart_uses_stop_timeout_label(env):
+    make, status, n, clock, fake, up = env
+    fake.ctrs["web"]["Config"]["Labels"]["updock.stop-timeout"] = "2m"
+    hm = make(notify_after=0, restart_after=1)
+    status["web"] = "Up (unhealthy)"
+    hm.tick()
+    assert fake.restart_timeout == 120
+
+
 def test_restart_label_override(env):
     make, status, n, clock, fake, up = env
     fake.ctrs["web"]["Config"]["Labels"]["updock.health.restart-after"] = "1"
