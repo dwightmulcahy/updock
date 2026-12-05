@@ -17,7 +17,7 @@ After Updock itself is upgraded, the UI shows **What's new since vX** once per b
 
 The UI follows the system light/dark setting; **⋯ → Theme** switches between auto, light and dark (remembered per browser). On phones the table turns into stacked cards.
 
-**Group by project** (toolbar) groups containers by Compose project. Each project has **Check** and **Update** buttons that run just that project, dependencies first (`depends_on`), with the same rules as **Update all** (cooldown, pinned/monitor-only, health checks). API: `POST /api/projects/{project}/check` or `/update`.
+**Group by project** (toolbar) groups containers by Compose project. Each project has **Check** and **Update** buttons that run just that project, dependencies first (`depends_on`), with the same rules as **Update all** (cooldown, pinned/monitor-only, health checks), except that the project's stopped containers are included too (you picked the project by hand; **Check all** / **Update all** skip stopped containers unless `UPDOCK_INCLUDE_STOPPED=true`). API: `POST /api/projects/{project}/check` or `/update`.
 
 ## Settings
 
