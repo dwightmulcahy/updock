@@ -145,6 +145,21 @@ def test_group_by_project_and_project_run(page):
     expect(page.locator("#runbar")).to_contain_text("2 containers")
 
 
+def test_group_of_stopped_containers_is_dimmed(page, up):
+    page.check("#group")
+    shop = page.locator("tr.grp", has_text="shop")
+    expect(shop).not_to_have_class(re.compile(r"\bstopped\b"))
+    expect(shop).not_to_contain_text("stopped")
+    up.d.ctrs["db"]["State"] = {"Running": False}
+    page.reload()
+    expect(shop).to_contain_text("1 stopped")
+    expect(shop).not_to_have_class(re.compile(r"\bstopped\b"))
+    up.d.ctrs["web"]["State"] = {"Running": False}
+    page.reload()
+    expect(shop).to_contain_text("all stopped")
+    expect(shop).to_have_class(re.compile(r"\bstopped\b"))
+
+
 def test_add_login_prefills_registry(page, up):
     up.check_only("private")
     page.reload()
