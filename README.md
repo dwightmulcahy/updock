@@ -12,7 +12,7 @@
 [![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot)](.github/dependabot.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Watchtower-style auto-updater for Docker containers, with a web UI to check, update or recreate any container on demand.
+Self-hosted auto-updater for Docker containers, with a web UI to check, update or recreate any container on demand: a maintained alternative to Watchtower, in the same space as WUD and Tugtainer.
 
 ![Updock UI](docs/ui.png)
 
