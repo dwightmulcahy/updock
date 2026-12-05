@@ -1,6 +1,6 @@
 import pytest
 
-from app.message import MAX_LINES, headline, line, render
+from app.message import MAX_LINES, fill, headline, line, render, unknown_placeholders
 
 UPD = {"event": "update", "container": "web", "msg": "updated",
        "details": {"from": {"version": "1.0"}, "to": {"version": "2.0"}, "duration": 12,
@@ -51,3 +51,29 @@ def test_render_caps_and_link():
     assert body.splitlines()[-2] == "…and 3 more"
     assert body.splitlines()[-1] == "[Open Updock](https://updock.lan)"
     assert render([UPD], "nas")[1].count("\n") == 0
+
+
+def test_templates():
+    t = {"title": "{{instance}} · {{count}} event(s): {{events}}",
+         "line": "{{container}} {{what}} {{from}} → {{to}} ({{duration}}) {{notes}}",
+         "body": "{{lines}}\\n{{link}}"}
+    title, body = render([UPD, ERR], "nas", "https://updock.lan", "markdown", t)
+    assert title == "nas · 2 event(s): rollback, update"
+    assert body.splitlines() == [
+        "web updated 1.0 → 2.0 (12 s) https://github.com/x/y/releases/tag/v2.0",
+        "db rolled back 16 → 16 ()",
+        "[Open Updock](https://updock.lan)"]
+    # only the title: the body keeps the built-in wording
+    title, body = render([UPD], "nas", "", "markdown", {"title": "{{headline}}"})
+    assert title == "web: updated to 2.0" and body == line(UPD, "markdown")
+    # {{default}} and missing values; values escaped for the markup, rendered parts not
+    odd = {"event": "error", "container": "a_b", "msg": "<boom>", "details": {}}
+    assert render([odd], "nas", "", "html", {"line": "{{container}}: {{message}} {{reason}}|{{bogus}}"})[1] \
+        == "a_b: &lt;boom&gt; |"
+    assert render([odd], "nas", "", "markdown", {"body": "! {{default}}", "line": "{{container}}"})[1] == "! a\\_b"
+    assert fill("{{ count }}x", {"count": 3}, "text") == "3x"
+
+
+def test_unknown_placeholders():
+    assert unknown_placeholders("{{lines}} {{container}} {{nope}}", "body") == ["container", "nope"]
+    assert unknown_placeholders("{{container}}", "line") == [] and unknown_placeholders("", "title") == []

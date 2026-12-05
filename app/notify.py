@@ -15,7 +15,7 @@ import httpx
 
 from .channels import ChannelError, parse, severity, split_urls
 from .email_render import html_body, text_body, title
-from .message import headline, render
+from .message import headline, render, unknown_placeholders
 
 log = logging.getLogger("updock")
 
@@ -28,7 +28,8 @@ DEFAULT_EVENTS = ("update", "rollback", "error", "available", "approval", "disk"
 class EmailNotifier:
     def __init__(self, host="", port=587, user="", password="", sender="", to=(),
                  security="starttls", events=DEFAULT_EVENTS, instance=None, url="",
-                 timeout=20, smtp=smtplib.SMTP, smtp_ssl=smtplib.SMTP_SSL, version=None):
+                 timeout=20, smtp=smtplib.SMTP, smtp_ssl=smtplib.SMTP_SSL, version=None,
+                 subject=None):
         self.host, self.port, self.user, self.password = host, int(port), user, password
         self.to = [t.strip() for t in to if t.strip()]
         self.sender = sender or user or f"updock@{socket.gethostname()}"
@@ -38,6 +39,7 @@ class EmailNotifier:
         self.url = url
         self.timeout = timeout
         self.version = version
+        self.subject = subject  # UPDOCK_NOTIFY_TITLE: replaces "[updock] <headline>"
         self._smtp, self._smtp_ssl = smtp, smtp_ssl
         self._local = threading.local()
 
@@ -50,7 +52,7 @@ class EmailNotifier:
                    security=env.get("UPDOCK_SMTP_SECURITY", "starttls"),
                    events=split(env.get("UPDOCK_NOTIFY_EVENTS")) or DEFAULT_EVENTS,
                    instance=env.get("UPDOCK_INSTANCE") or None, url=env.get("UPDOCK_URL", ""),
-                   version=version)
+                   version=version, subject=env.get("UPDOCK_NOTIFY_TITLE") or None)
 
     @property
     def enabled(self):
@@ -88,7 +90,9 @@ class EmailNotifier:
                 self.send(items)
 
     def compose(self, items):
-        subject = f"[updock] {headline(items, self.instance, title)}"
+        head = headline(items, self.instance, title)
+        subject = render(items, self.instance, self.url, "text",
+                         {"title": self.subject})[0] if self.subject else f"[updock] {head}"
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = subject, self.sender, ", ".join(self.to)
         msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid(domain="updock")
@@ -138,8 +142,9 @@ class Notifier:
     and URLs without `?events=` use UPDOCK_NOTIFY_EVENTS. Sending happens in a background
     thread (`threaded=False` in tests), so a slow service never holds up an update."""
 
-    def __init__(self, email, channels=(), invalid=0, client=None, threaded=True):
+    def __init__(self, email, channels=(), invalid=0, client=None, threaded=True, templates=None):
         self.email, self.channels, self.invalid = email, list(channels), invalid
+        self.templates = templates or {}  # UPDOCK_NOTIFY_TITLE / _BODY / _LINE
         self.client = client or httpx.Client(timeout=10, follow_redirects=False)
         self.threaded = threaded
         self.counts = Counter()  # (target, "ok" | "failed") -> n
@@ -155,7 +160,16 @@ class Notifier:
             except ChannelError as e:
                 invalid += 1
                 log.error("notification URL #%d ignored: %s", n, e, extra={"event": "notify"})
-        return cls(email, channels, invalid, **kw)
+        templates = {k: env[f"UPDOCK_NOTIFY_{k.upper()}"] for k in ("title", "body", "line")
+                     if (env.get(f"UPDOCK_NOTIFY_{k.upper()}") or "").strip()}
+        for where, tpl in [("UPDOCK_NOTIFY_*", templates)] + [
+                (f"notification URL {c.redacted}", c.templates) for c in channels]:
+            for kind, text in tpl.items():
+                bad = unknown_placeholders(text, kind)
+                if bad:
+                    log.warning("%s %s template: unknown placeholder(s) %s (left empty)", where, kind,
+                                ", ".join("{{" + b + "}}" for b in bad), extra={"event": "notify"})
+        return cls(email, channels, invalid, templates=templates, **kw)
 
     # what main.py and the UI read
     @property
@@ -234,7 +248,7 @@ class Notifier:
             mine = [i for i in items if self._channel_wants(ch, i["event"])]
             if not mine:
                 continue
-            title, body = render(mine, inst, url, ch.markup)
+            title, body = render(mine, inst, url, ch.markup, {**self.templates, **ch.templates})
             try:
                 ch.send(self.client, title, body, severity(mine), mine,
                         {"instance": inst, "url": url})

@@ -13,7 +13,8 @@ existing URLs can be copied over. Built in, using httpx only:
   apprise:// apprises://   an Apprise API server (apprises://host/config_key): every other service
 
 Every URL may end with `?events=rollback,error,…` to choose its events; without it the URL
-gets UPDOCK_NOTIFY_EVENTS. Tokens are never logged: errors and the UI show a redacted URL."""
+gets UPDOCK_NOTIFY_EVENTS. `?title_tpl=`, `?body_tpl=` and `?line_tpl=` (URL-encoded) override
+UPDOCK_NOTIFY_TITLE / _BODY / _LINE for that URL. Tokens are never logged: errors and the UI show a redacted URL."""
 import re
 import uuid
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
@@ -47,9 +48,10 @@ class Channel:
     service = ""
     markup = "markdown"  # markdown, html, slack or text: see message.render
 
-    def __init__(self, url, scheme, parts, query, events):
+    def __init__(self, url, scheme, parts, query, events, templates=None):
         self.url, self.scheme, self.parts, self.query = url, scheme, parts, query
         self.events = events  # set, or None = UPDOCK_NOTIFY_EVENTS
+        self.templates = templates or {}  # ?title_tpl= / body_tpl= / line_tpl= (win over the env)
         self.secrets = [s for s in (parts.password, parts.username) if s]
         self.setup()
 
@@ -407,8 +409,9 @@ def parse(url):
     query = dict(parse_qsl(parts.query.replace("+", "%2B"), keep_blank_values=True))
     events = query.pop("events", None)
     events = {e.strip() for e in events.split(",") if e.strip()} if events is not None else None
+    templates = {k: query.pop(f"{k}_tpl") for k in ("title", "body", "line") if f"{k}_tpl" in query}
     parts = parts._replace(query=urlencode(query))
-    return SCHEMES[scheme](url, scheme, parts, query, events)
+    return SCHEMES[scheme](url, scheme, parts, query, events, templates)
 
 
 def split_urls(value):
