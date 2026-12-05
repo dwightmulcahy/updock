@@ -57,6 +57,7 @@ env_bool = lambda k, d: os.getenv(k, str(d)).lower() in ("1", "true", "yes")
 env_list = lambda k: [x.strip() for x in os.getenv(k, "").split(",") if x.strip()]
 INTERVAL = int(os.getenv("UPDOCK_INTERVAL", "86400"))  # seconds, 0 = UI only
 AUTO_UPDATE = env_bool("UPDOCK_AUTO_UPDATE", True)  # false = scheduled check only
+PRUNE = env_bool("UPDOCK_PRUNE", False)  # remove unused images after each scheduled run
 
 
 def _tz(name):
@@ -259,6 +260,12 @@ def _safe_run():
     except Exception as e:
         logging.getLogger("updock").exception("scheduled run failed: %s", e,
                                               extra={"event": "run"})
+    if PRUNE:
+        try:
+            up.prune_unused()
+        except Exception as e:
+            logging.getLogger("updock").warning("scheduled image prune skipped: %s", e,
+                                                extra={"event": "cleanup"})
     check_self()
 
 
@@ -837,6 +844,24 @@ def rollback(request):
     name = request.path_params["name"]
     refuse_protected(name)
     return bg(up.rollback, name)
+
+
+@route("/api/images/unused", "GET")
+def images_unused(request):
+    """What Prune unused images would remove: {"images", "size"}."""
+    return up.prune_preview()
+
+
+@route("/api/images/prune", "POST")
+def images_prune(request):
+    """Remove images no container uses (keeping what updock.keep-images keeps)."""
+    data = body(request, {"password": (str, "")})
+    require_admin(request, (data or {}).get("password", ""), "images", "image prune")
+    no_run_in_progress()
+    try:
+        return up.prune_unused()
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
 
 
 @route("/api/disk", "GET")

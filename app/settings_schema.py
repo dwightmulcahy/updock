@@ -41,6 +41,8 @@ SETTINGS = (
      'Largest version step applied without approval: patch, minor or major (label updock.allow overrides)'),
     ('UPDOCK_CLEANUP', 'Updates and safety', 'bool', 'true',
      'Delete the superseded image after an update'),
+    ('UPDOCK_PRUNE', 'Updates and safety', 'bool', 'false',
+     'After each scheduled run, remove images no container uses (keeps what updock.keep-images keeps)'),
     ('UPDOCK_DIGEST_CHECK', 'Updates and safety', 'bool', 'true',
      'Check the registry digest before pulling; false = always pull to check'),
     ('UPDOCK_HEALTH_TIMEOUT', 'Updates and safety', 'int', '120',

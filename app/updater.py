@@ -642,14 +642,66 @@ class Updater:
         keep = self.keep_images_info(name, ctr["Config"].get("Labels"))
         return keep["count"] == 1 if keep else self.cleanup
 
+    def _repo_images(self, ref, current, images=None):
+        """Local images of ref's repository other than `current`, newest first."""
+        repo = parse_repo(ref)
+        mine = [i for i in (self.d.list_images() if images is None else images)
+                if i["Id"] != current and any(
+                    parse_repo(r) == repo
+                    for r in (i.get("RepoTags") or []) + (i.get("RepoDigests") or []))]
+        return sorted(mine, key=lambda i: i.get("Created") or 0, reverse=True)
+
+    def unused_images(self):
+        """Local images that no container (running or stopped) uses, minus the ones that
+        per-container retention (updock.keep-images) keeps."""
+        listing = self.d.containers(all=True)
+        images = self.d.list_images()
+        used = {c["ImageID"] for c in listing}
+        for c in listing:
+            info = self.keep_images_info(c["Names"][0].lstrip("/"), c.get("Labels"))
+            if info and split_ref(c["Image"])[1] is not None:
+                others = self._repo_images(c["Image"], c["ImageID"], images)
+                used |= {i["Id"] for i in (others if info["count"] == 0 else others[:info["count"] - 1])}
+        return [i for i in images if i["Id"] not in used]
+
+    def prune_preview(self):
+        unused = self.unused_images()
+        return {"images": len(unused), "size": sum(i.get("Size") or 0 for i in unused)}
+
+    def prune_unused(self):
+        """Remove every unused image (see unused_images). Refused while containers are
+        being updated: an image pulled for an update is unused until it's applied."""
+        if self.run or any(lock.locked() for lock in list(self.locks.values())):
+            raise RuntimeError("containers are being updated; prune again when they're done")
+        removed = freed = failed = 0
+        for img in self.unused_images():
+            short = img["Id"].split(":")[-1][:12]
+            try:
+                for t in img.get("RepoTags") or []:
+                    if t != "<none>:<none>":
+                        self.d.remove_image(t)
+                try:
+                    self.d.remove_image(img["Id"])
+                except DockerError as e:
+                    if e.status != 404:  # 404: untagging the last tag already removed it
+                        raise
+                removed += 1
+                freed += img.get("Size") or 0
+                self._img_cache.pop(img["Id"], None)
+            except Exception as e:
+                failed += 1
+                self._log(f"could not remove unused image {short}: {e}", logging.WARNING,
+                          event="cleanup")
+        self._disk = None
+        self._log(f"pruned {removed} unused image(s), {format_size(freed)} freed"
+                  + (f"; {failed} could not be removed" if failed else ""), event="cleanup")
+        return {"removed": removed, "freed": freed, "failed": failed}
+
     def prune_images(self, name, ref, keep, current):
         """Keep `current` and the keep-1 newest other local images of ref's repository;
         remove older ones (each skipped if a container uses it or another repo tags it).
         Returns how many were removed."""
-        repo = parse_repo(ref)
-        mine = [i for i in self.d.list_images() if i["Id"] != current and any(
-            parse_repo(r) == repo for r in (i.get("RepoTags") or []) + (i.get("RepoDigests") or []))]
-        mine.sort(key=lambda i: i.get("Created") or 0, reverse=True)
+        mine = self._repo_images(ref, current)
         old = mine[keep - 1:]
         removed = sum(bool(self.remove_old_image(i["Id"], ref)) for i in old)
         if old:

@@ -89,6 +89,16 @@ def test_power_actions_from_the_menu(page, up):
     expect(page.locator("#menu").get_by_role("button", name="Restart")).to_have_count(0)
 
 
+def test_prune_unused_images(page, up):
+    up.d.images["sha256:junk"] = {"Id": "sha256:junk", "Config": {}, "Size": 250_000_000}
+    page.click("header button.more")
+    page.get_by_role("button", name="Prune unused images…").click()
+    expect(page.locator("#pruneinfo")).to_contain_text("2 unused images, about 250 MB")
+    page.click("#prunego")
+    expect(page.locator("#pruneinfo")).to_contain_text("Removed 2 images, 250 MB freed.")
+    assert "sha256:junk" not in up.d.images
+
+
 def test_versions_dialog_lists_tags(page):
     row(page, "web").locator("button.more").click()
     page.get_by_role("button", name="Versions…").click()
