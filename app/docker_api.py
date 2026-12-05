@@ -335,6 +335,16 @@ class Docker:
         if r.status_code != 204:
             raise http_error(r, r.text)
 
+    def pause(self, cid):
+        r = self.c.post(f"/containers/{cid}/pause")
+        if r.status_code != 204:
+            raise http_error(r, r.text)
+
+    def unpause(self, cid):
+        r = self.c.post(f"/containers/{cid}/unpause")
+        if r.status_code != 204:
+            raise http_error(r, r.text)
+
     def list_images(self):
         """Local images (no intermediate layers): Id, RepoTags, RepoDigests, Created."""
         return self._req("GET", "/images/json")

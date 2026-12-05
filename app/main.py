@@ -40,7 +40,7 @@ from .schedule import Cron, Window, parse_duration
 from .selfupdate import SelfUpdateError, SelfUpdater
 from .store import Store
 from .units import parse_size, parse_threshold
-from .updater import Updater, parse_keep_images, parse_stop_timeout, protected_message
+from .updater import POWER_ACTIONS, Updater, parse_keep_images, parse_stop_timeout, protected_message
 from .watcher import StartWatcher
 
 # Settings saved from the Settings tab take effect at the next start (see envfile.py)
@@ -780,6 +780,21 @@ def tag_info(request):
         return up.tag_info(name, tag)
     except Exception as e:
         raise HTTPException(502, f"could not read {tag}: {e}")
+
+
+def power(request):
+    """POST /api/containers/{name}/start|stop|restart|pause|unpause."""
+    name, action = request.path_params["name"], request.url.path.rsplit("/", 1)[1]
+    refuse_protected(name)
+    try:
+        up.d.inspect(name)
+    except Exception as e:
+        raise HTTPException(404, f"no container {name!r}: {e}")
+    return bg(up.power, name, action)
+
+
+for _action in POWER_ACTIONS:
+    route(f"/api/containers/{{name}}/{_action}", "POST")(power)
 
 
 @route("/api/containers/{name}/pin", "POST")

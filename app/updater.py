@@ -43,6 +43,8 @@ HEALTH_URL_LABEL = "updock.health-url"
 PROTECTED_LABEL = "updock.protected"
 DEPENDS_LABEL = "updock.depends-on"
 TRUE = {"1", "true", "yes", "on"}
+POWER_ACTIONS = {"start": "started", "stop": "stopped", "restart": "restarted",
+                 "pause": "paused", "unpause": "unpaused"}
 SELF_LABEL = "updock.self"
 IMAGE_DEFAULT_KEYS = ("Env", "WorkingDir", "User", "ExposedPorts", "Volumes",
                       "Healthcheck", "StopSignal", "OnBuild", "Shell")
@@ -917,6 +919,35 @@ class Updater:
             self._set(name, step=None, health_until=None)
             lock.release()
 
+    def is_self(self, ctr):
+        labels = ctr["Config"].get("Labels") or {}
+        return labels.get(SELF_LABEL) == "true" or bool(self.self_id and ctr["Id"].startswith(self.self_id))
+
+    def power(self, name, action):
+        """Start, stop, restart, pause or unpause a container (UI / API)."""
+        if action not in POWER_ACTIONS:
+            raise ValueError(f"unknown action {action!r}")
+
+        def job():
+            self.state[name]["action"] = action
+            ctr = self.d.inspect(name)
+            if action in ("stop", "restart", "pause") and self.is_self(ctr):
+                raise RuntimeError(f"Updock won't {action} its own container")
+            self._refuse_protected(ctr)
+            cid = ctr["Id"]
+            if action == "start":
+                self.own_starts.add(cid)  # not a "new" container to check
+                self.d.start(cid)
+            elif action == "stop":
+                self.d.stop(cid, self.stop_timeout(ctr))
+            elif action == "restart":
+                self.d.restart(cid, self.stop_timeout(ctr))
+            else:
+                getattr(self.d, action)(cid)
+            self._set(name, message="")
+            self._log(f"{POWER_ACTIONS[action]} on request", container=name, event="power")
+        self._locked(name, job)
+
     def delete(self, name, remove_image=False, remove_volumes=False):
         """Stop and remove a container; optionally its anonymous volumes (named volumes
         are never touched) and its image if no other container uses it."""
@@ -925,8 +956,7 @@ class Updater:
         def job():
             self.state[name]["action"] = "delete"
             ctr = self.d.inspect(name)
-            labels = ctr["Config"].get("Labels") or {}
-            if labels.get(SELF_LABEL) == "true" or (self.self_id and ctr["Id"].startswith(self.self_id)):
+            if self.is_self(ctr):
                 raise RuntimeError("Updock won't delete its own container")
             self._refuse_protected(ctr)
             self._set(name, job="deleting", message=f"Removing {name}")
