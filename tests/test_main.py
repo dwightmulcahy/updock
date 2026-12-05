@@ -1130,6 +1130,25 @@ def test_container_schedule_endpoint(client, up, monkeypatch, caplog):
     assert r.status_code == 404
 
 
+def test_container_stop_timeout_endpoint(client, up, monkeypatch, caplog):
+    from app.docker_api import DockerError
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    h = _auth("admin", "s3cret")
+    url = "/api/containers/web/stop-timeout"
+    r = client.post(url, headers=h, json={"timeout": "60", "password": "x"})
+    assert r.status_code == 403 and "stop timeout change refused" in caplog.text
+    r = client.post(url, headers=h, json={"timeout": "2h", "password": "s3cret"})
+    assert r.status_code == 422 and "over 60 minutes" in r.json()["detail"]
+    up.set_stop_timeout.return_value = {"seconds": 60, "source": "gui"}
+    assert client.post(url, headers=h, json={"timeout": "60", "password": "s3cret"}).json()["seconds"] == 60
+    up.set_stop_timeout.assert_called_with("web", "60")
+    client.post(url, headers=h, json={"timeout": "", "password": "s3cret"})
+    up.set_stop_timeout.assert_called_with("web", "")
+    up.set_stop_timeout.side_effect = DockerError(404, "no such container")
+    r = client.post("/api/containers/nope/stop-timeout", headers=h, json={"timeout": "", "password": "s3cret"})
+    assert r.status_code == 404
+
+
 def test_whats_new_script_and_badge(client):
     r = client.get("/whats-new.js")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")

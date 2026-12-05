@@ -26,6 +26,8 @@ ENABLE_LABEL = "updock.enable"
 COOLDOWN_LABEL = "updock.cooldown"
 ALLOW_LABEL = "updock.allow"
 SCHEDULE_LABEL = "updock.schedule"
+STOP_TIMEOUT_LABEL = "updock.stop-timeout"
+MAX_STOP_TIMEOUT = 3600  # seconds
 BACKGROUND_WAIT = 60  # seconds a request waits for a check-on-start of the same container
 SCOPE_LABEL = "updock.scope"
 MONITOR_ONLY_LABEL = "updock.monitor-only"
@@ -222,6 +224,14 @@ def http_probe(url, timeout):
     return httpx.get(url, timeout=timeout, follow_redirects=False, trust_env=False).status_code
 
 
+def parse_stop_timeout(text):
+    """'30' / '90s' / '2m' -> seconds, 0 to MAX_STOP_TIMEOUT."""
+    seconds = parse_duration(text)
+    if seconds > MAX_STOP_TIMEOUT:
+        raise ValueError(f"stop timeout {text!r} is over {MAX_STOP_TIMEOUT // 60} minutes")
+    return seconds
+
+
 def base_repo(ref):
     return split_ref(ref)[0].split("@", 1)[0]
 
@@ -384,6 +394,7 @@ class Updater:
                     "Name": name}
             row["version_policy"] = self.version_policy(name, stub)
             row["schedule"] = self.schedule_info(name, c.get("Labels"))
+            row["stop_timeout"] = self.stop_timeout_info(name, c.get("Labels"))
             if row.get("update_available") and isinstance(row.get("latest"), dict):
                 row["cooldown"] = self.cooldown_info(name, stub)
                 row["approval"] = self.approval_info(name, stub)
@@ -497,6 +508,45 @@ class Updater:
             return None
         due = self.own_next.get(name)
         return {"cron": expr, "source": source, "next": due[1] if due and due[0] == expr else None}
+
+    def stop_timeout_info(self, name, labels):
+        """The container's own stop timeout, {"seconds", "source"}: set in the UI (wins) or
+        by label updock.stop-timeout; None = the container's StopTimeout (or Docker's 10 s).
+        An invalid label is warned about once and ignored."""
+        override = self.state.get(name, {}).get("stop_timeout_override")
+        if override is not None:
+            return {"seconds": override, "source": "gui"}
+        raw = str((labels or {}).get(STOP_TIMEOUT_LABEL) or "").strip()
+        if not raw:
+            return None
+        try:
+            return {"seconds": parse_stop_timeout(raw), "source": "label"}
+        except ValueError as e:
+            key = f"{name}:stop-timeout"
+            if key not in self._bad_labels:
+                self._bad_labels.add(key)
+                self._log(f"invalid {STOP_TIMEOUT_LABEL}={raw!r} ({e}); using the container's "
+                          "own stop timeout", logging.WARNING, name, "stop-timeout")
+            return None
+
+    def stop_timeout(self, ctr):
+        """Seconds Docker waits after SIGTERM before killing `ctr` (an inspect result)."""
+        info = self.stop_timeout_info(ctr["Name"].lstrip("/"), ctr["Config"].get("Labels"))
+        if info:
+            return info["seconds"]
+        own = ctr["Config"].get("StopTimeout")
+        return own if own is not None else 10
+
+    def set_stop_timeout(self, name, text):
+        """Set ("90", "2m") or clear ("") the container's stop timeout from the UI."""
+        text = (text or "").strip()
+        seconds = parse_stop_timeout(text) if text else None
+        with self.locks[name]:
+            ctr = self.d.inspect(name)
+            self._set(name, stop_timeout_override=seconds)
+            self._log(f"stop timeout set to {seconds}s" if text else "stop timeout cleared",
+                      logging.WARNING, name, "stop-timeout")
+            return self.stop_timeout_info(name, ctr["Config"].get("Labels"))
 
     def set_schedule(self, name, expr):
         """Set (cron) or clear ("") the container's own schedule from the UI."""
@@ -767,7 +817,7 @@ class Updater:
             self._refuse_protected(ctr)
             self._set(name, job="deleting", message=f"Removing {name}")
             if ctr["State"].get("Running"):
-                self.d.stop(ctr["Id"], ctr["Config"].get("StopTimeout") or 10)
+                self.d.stop(ctr["Id"], self.stop_timeout(ctr))
             self.d.remove(ctr["Id"], volumes=remove_volumes)
             extra = [" and its anonymous volumes" if remove_volumes else ""]
             if remove_image:
@@ -1245,7 +1295,7 @@ class Updater:
             body["HostConfig"]["NetworkMode"] = f"container:{network_parent}"
         orig_running = ctr["State"]["Running"]
         was_running = orig_running if start is None else start  # start the new one?
-        timeout = ctr["Config"].get("StopTimeout") or 10
+        timeout = self.stop_timeout(ctr)
 
         deps = self.dependents(old_id, name)
         dep_running = {d["Id"]: d["State"]["Running"] for d in deps}
@@ -1271,7 +1321,7 @@ class Updater:
             self._log(f"uses {name}'s network; stopping until {name} is back", container=dname,
                       event="dependent")
             if d["State"]["Running"]:
-                self.d.stop(d["Id"], d["Config"].get("StopTimeout") or 10)
+                self.d.stop(d["Id"], self.stop_timeout(d))
 
         self._log(f"recreating from {ref} (old image {old_img[7:19]})", container=name,
                   event="recreate")
@@ -1521,7 +1571,7 @@ class Updater:
                     self._log(f"not restarted after {what} was recreated: pre-stop hook "
                               f"exited {code}", logging.WARNING, cname, "hook")
                     continue
-                timeout = info["Config"].get("StopTimeout") or 10
+                timeout = self.stop_timeout(info)
                 self.d.restart(c["Id"], timeout)
                 self._log(f"restarted because {what} was recreated "
                           f"({'depends_on' if by_compose else DEPENDS_LABEL} restart)",

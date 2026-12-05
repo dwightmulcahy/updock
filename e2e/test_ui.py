@@ -612,6 +612,30 @@ def test_admin_sets_a_per_container_schedule(page, up, monkeypatch):
     expect(badge).to_have_count(0)
 
 
+def test_admin_sets_a_stop_timeout(page, up, monkeypatch):
+    from app import main
+    monkeypatch.setattr(main, "UI_PASS", "s3cret")
+    page.context.set_extra_http_headers({"Authorization": "Basic YWRtaW46czNjcmV0"})
+    page.reload()
+    r = row(page, "web")
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Stop timeout…").click()
+    expect(page.locator("#setcurrent")).to_contain_text("container's own stop timeout")
+    page.fill("#setval", "2h")
+    page.fill("#setpass", "s3cret")
+    page.click("#setgo")
+    expect(page.locator("#setmsg")).to_contain_text("over 60 minutes")
+    page.fill("#setval", "2m")
+    page.click("#setgo")
+    expect(page.locator("#setdlg")).to_be_hidden()
+    assert up.state["web"]["stop_timeout_override"] == 120
+    r.click()
+    expect(page.locator("tr.detail")).to_contain_text("stop timeout 120s (set in the UI)")
+    r.locator("button.more").click()
+    page.get_by_role("button", name="Stop timeout…").click()
+    expect(page.locator("#setval")).to_have_value("120")
+
+
 def test_about_lists_notification_urls(page, monkeypatch):
     from app import main
     from app.notify import Notifier

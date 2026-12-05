@@ -203,7 +203,7 @@ class HealthMonitor:
         st["restarts"] += 1
         self.restarts_total += 1
         try:
-            timeout = self.d.inspect(c["Id"])["Config"].get("StopTimeout") or 10
+            timeout = self.up.stop_timeout(self.d.inspect(c["Id"]))
             self.d.restart(c["Id"], timeout)
             msg = (f"restarted after {st['failures']} failed healthchecks "
                    f"(attempt {st['restarts']} of {self.restart_attempts})")

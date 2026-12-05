@@ -142,6 +142,7 @@ class FakeDocker:
 
     def restart(self, cid, t=10):
         self._maybe_fail("restart")
+        self.restart_timeout = t
         self.restarted = getattr(self, "restarted", []) + [cid]
 
     def connect(self, net, cid, cfg):
