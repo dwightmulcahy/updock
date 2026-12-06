@@ -31,6 +31,53 @@ Self-hosted auto-updater for Docker containers, with a web UI to check, update o
 - **Hardened**: read-only root filesystem, socket-proxy support, file-based secrets, cosign signature checks
   ([security](docs/security.md)).
 
+## How it compares
+
+What Updock does, next to [Watchtower](https://github.com/containrrr/watchtower) (archived in December 2025; the community fork [nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watchtower) carries it on), [What's Up Docker (WUD)](https://github.com/getwud/wud) and [Tugtainer](https://github.com/Quenary/tugtainer). Only features Updock has are listed.
+
+✅ yes · ◐ partly · — no · ? not confirmed in that project's docs
+
+| Feature | Updock | Watchtower | WUD | Tugtainer |
+|---|:-:|:-:|:-:|:-:|
+| **Updating** | | | | |
+| Scheduled check / update (cron or interval) | ✅ | ✅ | ✅ | ✅ |
+| Per-container check-only vs auto-update | ✅ | ✅ | ✅ | ✅ |
+| Per-container schedules | ✅ | — | ◐ | — |
+| Digest watch for mutable tags (`latest`) | ✅ | ✅ | ✅ | ✅ |
+| Semver tag following | ✅ | — | ✅ | — |
+| Regex tag include / exclude / transform | ✅ | — | ✅ | — |
+| Compose `depends_on` / linked containers | ✅ | ◐ | ? | ✅ |
+| Include / revive stopped containers | ✅ | ✅ | ? | — |
+| Scopes (several instances per host) | ✅ | ✅ | ? | — |
+| Self-update | ✅ | ✅ | ? | ✅ |
+| Update by image via API (CI webhook) | ✅ | ✅ | ✅ | ? |
+| **Safety** | | | | |
+| Health-checked update + automatic rollback | ✅ | — | — | ? |
+| Image cooldown (minimum age) | ✅ | — | — | — |
+| Approval for bigger version steps | ✅ | — | — | — |
+| Cosign signature checks | ✅ | — | — | — |
+| Maintenance window | ✅ | — | — | — |
+| Disk space guard | ✅ | — | — | — |
+| Per-container stop timeout | ✅ | ◐ | — | — |
+| Lifecycle hooks | ✅ | ✅ | ◐ | ✅ |
+| Health monitor (restart unhealthy containers) | ✅ | — | — | ✅ |
+| Socket-proxy support | ✅ | ? | ? | ✅ |
+| **Images** | | | | |
+| Old image cleanup after update | ✅ | ✅ | ? | ✅ |
+| Per-container image retention (keep N) | ✅ | — | — | — |
+| Prune unused images (manual + scheduled) | ✅ | — | ? | ✅ |
+| **UI and integrations** | | | | |
+| Web UI | ✅ | — | ✅ | ✅ |
+| Rollback / deploy any version from the UI | ✅ | — | — | ? |
+| Start / stop / restart / pause from the UI | ✅ | — | — | ✅ |
+| Container logs and inspect viewer | ✅ | — | — | ✅ |
+| REST API | ✅ | ◐ | ✅ | ✅ |
+| Many notification channels + Apprise | ✅ | ✅ | ✅ | ✅ |
+| Custom notification templates | ✅ | ✅ | ✅ | ? |
+| Prometheus metrics | ✅ | ✅ | ✅ | ? |
+
+Spotted a mistake? Open an issue.
+
 ## Quick start
 
 ```bash
