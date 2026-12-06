@@ -504,8 +504,8 @@ def test_cooldown_with_unread_details(page, up, monkeypatch):
     row(page, "web").click()
     d = page.locator("tr.detail")
     expect(d.locator(".img.newer .v")).to_have_text("version not read yet")
-    expect(d.locator(".cool-note")).to_contain_text("couldn't be read yet")
-    expect(d.locator(".cool-note")).to_contain_text("the next check tries again")
+    expect(d.locator(".cool-note")).to_contain_text("from when it was first seen: its details couldn't be read")
+    expect(d.locator(".cool-note")).to_contain_text("applied by the first scheduled run after")
 
 
 def test_cooldown_check_only_and_no_build_date(page, up, monkeypatch):
@@ -513,9 +513,9 @@ def test_cooldown_check_only_and_no_build_date(page, up, monkeypatch):
     _cooldown(up, monkeypatch, None)
     page.reload()
     r = row(page, "web")
-    expect(r.locator(".cool-badge")).to_have_text("cooldown")
+    expect(r.locator(".cool-badge")).to_have_text(re.compile(r"^cooldown · 23h 5\dm left$"))  # from first seen
     r.click()
-    expect(page.locator("tr.detail .cool-note")).to_contain_text("no usable build date")
+    expect(page.locator("tr.detail .cool-note")).to_contain_text("from when it was first seen: no usable build date")
     from datetime import datetime, timedelta
     _cooldown(up, monkeypatch, (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     monkeypatch.setattr(main, "AUTO_UPDATE", False)

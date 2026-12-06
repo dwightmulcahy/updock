@@ -320,6 +320,13 @@ class Updater:
         log.log(level, msg, extra={"container": container, "event": event}, exc_info=exc_info)
 
     def _set(self, name, **kw):
+        if "latest" in kw:  # when this newer image was first seen: the cooldown's fallback start
+            lt = kw["latest"] or {}
+            key = lt.get("digest") or lt.get("id")
+            if not key:
+                kw.update(latest_key=None, latest_seen=None)
+            elif key != self.state[name].get("latest_key"):
+                kw.update(latest_key=key, latest_seen=time.time())
         self.state[name].update(kw)
         if self.on_change:
             try:
@@ -1249,34 +1256,51 @@ class Updater:
         return info["message"] if info else None
 
     def cooldown_info(self, name, ctr):
-        """{"message", "until"} while the known newer image is still in its cooldown
-        (until=None: no usable build date, so it never clears by itself), else None."""
+        """{"message", "until", "delay", "since"} while the known newer image is still in its
+        cooldown, else None. since = "build" (its build date) or "seen" (when Updock first saw
+        it: no usable build date); until=None only if neither is known."""
         delay = self.cooldown_for(name, ctr)
         if not delay:
             return None
         msg = self._cooldown_message(name, delay)
         if not msg:
             return None
-        created = parse_timestamp((self.state[name].get("latest") or {}).get("created"))
-        until = created.timestamp() + delay if created and created.timestamp() <= time.time() else None
-        return {"message": msg, "until": until, "delay": delay}
+        start, since = self._cooldown_start(name)
+        return {"message": msg, "until": start + delay if start is not None else None,
+                "delay": delay, "since": since}
+
+    def _cooldown_start(self, name):
+        """(timestamp, "build" | "seen") the cooldown counts from: the newer image's build
+        date, or, without a usable one, when Updock first saw it; (None, None) if neither."""
+        st = self.state[name]
+        created = parse_timestamp((st.get("latest") or {}).get("created"))
+        if created is not None and created.timestamp() <= time.time():
+            return created.timestamp(), "build"
+        if st.get("latest_seen"):
+            return st["latest_seen"], "seen"
+        return None, None
+
+    def _no_build_date(self, name):
+        latest = self.state[name].get("latest") or {}
+        if latest.get("created") is None and latest.get("note"):
+            return "its details couldn't be read"
+        return "it has no build date" if parse_timestamp(latest.get("created")) is None \
+            else "its build date is in the future"
 
     def _cooldown_message(self, name, delay):
         latest = self.state[name].get("latest") or {}
         label = latest.get("version") or latest.get("id") or "new image"
-        created = parse_timestamp(latest.get("created"))
-        if created is None and latest.get("note"):
-            return ("cooldown: the new image's details couldn't be read yet; "
-                    "not applying it until a later check reads them")
-        if created is None:
-            return f"cooldown: {label} has no build date; not applying it automatically"
-        age = time.time() - created.timestamp()
-        if age < 0:
-            return f"cooldown: {label} has a build date in the future; not applying it"
-        if age < delay:
-            return (f"cooldown: {label} is {format_duration(age)} old; "
-                    f"applying after {format_duration(delay)} (in {format_duration(delay - age)})")
-        return None
+        start, since = self._cooldown_start(name)
+        if start is None:
+            return f"cooldown: {label}: {self._no_build_date(name)}; not applying it automatically"
+        age = time.time() - start
+        if age >= delay:
+            return None
+        when = f"applying after {format_duration(delay)} (in {format_duration(delay - age)})"
+        if since == "build":
+            return f"cooldown: {label} is {format_duration(age)} old; {when}"
+        return (f"cooldown: {label} was first seen {format_duration(age)} ago "
+                f"({self._no_build_date(name)}); {when}")
 
     def background_check(self, name):
         """check_only for a container that just started; other requests for it wait for
