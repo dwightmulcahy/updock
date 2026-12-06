@@ -2041,6 +2041,49 @@ def test_engine_pull_auth_errors_explained(fake, msg):
     assert st["message"].startswith("ghcr.io refused access to me/private")
 
 
+TLS = 'Head "https://lscr.io/v2/linuxserver/sonarr/manifests/latest": net/http: TLS handshake timeout'
+
+
+def test_pull_retries_network_hiccups(fake):
+    from app.docker_api import DockerError
+    fake.add(make_ctr(image="lscr.io/linuxserver/sonarr:latest"))
+    waits = []
+    u = Updater(fake, sleep=waits.append)
+    real, fails = fake.pull, [DockerError(500, TLS), DockerError(500, "unexpected EOF")]
+
+    def flaky(ref, progress=None):
+        if fails:
+            raise fails.pop(0)
+        return real(ref, progress)
+    fake.pull = flaky
+    u.check_only("web")
+    assert u.state["web"]["job"] in ("up-to-date", "update-available") and waits == [5, 20]
+    retried = [e["msg"] for e in u.logs if "retrying in" in e["msg"]]
+    assert len(retried) == 2 and "TLS handshake timeout" in retried[0]
+
+
+def test_pull_gives_up_after_three_tries(fake):
+    from app.docker_api import DockerError
+    fake.add(make_ctr(image="lscr.io/linuxserver/sonarr:latest"))
+    waits = []
+    u = Updater(fake, sleep=waits.append)
+    fake.fail["pull"] = DockerError(500, TLS)
+    u.check_only("web")
+    st = u.state["web"]
+    assert st["job"] == "error" and waits == [5, 20] and fake.calls.count("pull") == 3
+    assert st["message"].startswith("500: lscr.io didn't answer after 3 tries: Head ")
+
+
+def test_pull_does_not_retry_other_errors(fake):
+    from app.docker_api import DockerError
+    fake.add(make_ctr())
+    waits = []
+    u = Updater(fake, sleep=waits.append)
+    fake.fail["pull"] = DockerError(404, "manifest unknown")
+    u.check_only("web")
+    assert u.state["web"]["job"] == "error" and waits == [] and fake.calls.count("pull") == 1
+
+
 def test_deploy_auth_error(fake):
     from app.docker_api import DockerError
     fake.add(make_ctr())

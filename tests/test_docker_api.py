@@ -458,6 +458,19 @@ def test_proxy_hint(method, path, hint):
 PROXY_403 = "<html><body><h1>403 Forbidden</h1>\nRequest forbidden by administrative rules.\n</body></html>"
 
 
+def test_engine_json_errors_keep_just_the_message(mock_docker):
+    d, s = mock_docker
+    s["handler"] = lambda r: httpx.Response(500, text='{"message":"Head \\"https://x\\": TLS handshake timeout"}')
+    with pytest.raises(DockerError, match=r'^500: Head "https://x": TLS handshake timeout$'):
+        d.stop("id", 10)
+    s["handler"] = lambda r: httpx.Response(500, text="{not json")
+    with pytest.raises(DockerError, match=r"^500: \{not json$"):
+        d.stop("id", 10)
+    s["handler"] = lambda r: httpx.Response(500, text='{"other": 1}')
+    with pytest.raises(DockerError, match=r'^500: \{"other": 1\}$'):
+        d.stop("id", 10)
+
+
 def test_proxy_403_explained(mock_docker):
     d, s = mock_docker
     s["handler"] = lambda r: httpx.Response(403, text=PROXY_403)

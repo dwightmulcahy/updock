@@ -43,6 +43,11 @@ HEALTH_URL_LABEL = "updock.health-url"
 PROTECTED_LABEL = "updock.protected"
 DEPENDS_LABEL = "updock.depends-on"
 TRUE = {"1", "true", "yes", "on"}
+# A pull that fails like this is a network hiccup between Docker and the registry: retried
+PULL_RETRY_WAITS = (5, 20)  # seconds before the 2nd and 3rd attempt
+TRANSIENT_PULL = re.compile(
+    r"timeout|timed out|connection (reset|refused)|\beof\b|temporary failure|no such host|"
+    r"network is unreachable|bad gateway|service unavailable|\b50[234]\b", re.I)
 SECRET_ENV = re.compile(r"pass|secret|token|key|auth|credential|cookie|session|private", re.I)
 POWER_ACTIONS = {"start": "started", "stop": "stopped", "restart": "restarted",
                  "pause": "paused", "unpause": "unpaused"}
@@ -870,14 +875,27 @@ class Updater:
                 seen.update(pct=pct, t=now)
                 self._set(name, progress=pct, message=f"Pulling {ref} {pct}%")
         try:
-            self.d.pull(ref, progress=progress)
-        except DockerError as e:
-            text = str(e).lower()
-            if any(k in text for k in ("unauthorized", "denied", "authentication required",
-                                       "no basic auth credentials")):
-                host, repo = parse_repo(ref)
-                raise RegistryAuthError(host, repo) from None
-            raise
+            for wait in PULL_RETRY_WAITS + (None,):  # pragma: no branch (returns or raises)
+                try:
+                    self.d.pull(ref, progress=progress)
+                    return
+                except DockerError as e:
+                    text = str(e).lower()
+                    if any(k in text for k in ("unauthorized", "denied", "authentication required",
+                                               "no basic auth credentials")):
+                        host, repo = parse_repo(ref)
+                        raise RegistryAuthError(host, repo) from None
+                    if not TRANSIENT_PULL.search(text):
+                        raise
+                    host = parse_repo(ref)[0]
+                    if wait is None:
+                        detail = str(e).split(": ", 1)[-1]  # without the "500: " prefix
+                        raise DockerError(e.status, f"{host} didn't answer after "
+                                          f"{len(PULL_RETRY_WAITS) + 1} tries: {detail}") from None
+                    self._log(f"pull of {ref} failed ({e}); retrying in {wait}s",
+                              logging.INFO, name, "pull")
+                    self._set(name, message=f"{host} didn't answer; retrying in {wait}s")
+                    self.sleep(wait)
         finally:
             self._set(name, progress=None)
 

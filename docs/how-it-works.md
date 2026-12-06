@@ -155,6 +155,8 @@ After an update to a new image, the superseded image is deleted: any other tags 
 
 ## Registry rate limits
 
+**Network hiccups.** A pull that fails the way a brief network problem does (a TLS handshake or connection timeout, connection reset or refused, unexpected EOF, a DNS lookup failure, HTTP 502/503/504) is tried again after 5 and then 20 seconds before it counts as an error, and the row shows "<registry> didn't answer; retrying in …" meanwhile. Only if the third try fails too is it reported (and notified) as "<registry> didn't answer after 3 tries: …". Other pull errors, such as an unknown tag, fail right away.
+
 When a registry answers `429 Too Many Requests` (or a pull fails with Docker Hub's `toomanyrequests`), Updock pauses **all** requests to that registry: 1 minute, doubling on each further 429 up to 6 hours, or the registry's `Retry-After` if that's longer. Containers on that registry show **rate limited** with the next try time; other registries carry on. A 429 during a digest check never falls back to pulling (which would spend pull quota too). The first successful request clears the backoff. Scheduled runs also start at a random point within `UPDOCK_JITTER` (default `1m`) after their time, so many installations don't all hit registries at exactly 04:00:00.
 
 ## Persistence

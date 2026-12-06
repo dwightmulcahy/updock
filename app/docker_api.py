@@ -34,7 +34,12 @@ def http_error(r, text):
     """DockerError for a failed Engine API response, explaining socket-proxy denials (the
     proxy answers 403 with an HTML page; the Engine itself answers with JSON)."""
     text = (text or "").strip()
-    if r.status_code == 403 and not text.startswith("{"):
+    if text.startswith("{"):  # the Engine's {"message": "..."}: keep just the message
+        try:
+            text = json.loads(text).get("message") or text
+        except (ValueError, AttributeError):
+            pass
+    elif r.status_code == 403:
         text = f"{proxy_hint(r.request.method, r.request.url.path)} " \
                f"({r.request.method} {r.request.url.path})"
     return DockerError(r.status_code, text)
