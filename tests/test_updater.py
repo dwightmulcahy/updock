@@ -1274,12 +1274,19 @@ def test_cooldown_allows_old_enough_image(cup, fake):
     assert u.state["web"]["job"] == "updated"
 
 
-@pytest.mark.parametrize("created,reason", [(None, "has no build date"),
-                                            (_iso(-3600), "build date in the future")])
-def test_cooldown_defers_unknown_or_future_dates(cup, fake, created, reason):
+@pytest.mark.parametrize("created,reason", [(None, "(it has no build date)"),
+                                            (_iso(-3600), "(its build date is in the future)")])
+def test_cooldown_without_usable_date_counts_from_first_seen(cup, fake, created, reason):
     u = cup(created)
     u.update("web", scheduled=True)
-    assert u.state["web"]["job"] == "cooldown" and reason in u.state["web"]["message"]
+    st = u.state["web"]
+    assert st["job"] == "cooldown" and "was first seen" in st["message"] and reason in st["message"]
+    first = st["latest_seen"]
+    u.update("web", scheduled=True)  # same image again: the clock keeps running
+    assert u.state["web"]["latest_seen"] == first and u.state["web"]["job"] == "cooldown"
+    u.state["web"]["latest_seen"] = time.time() - 86400 - 60  # seen over a day ago
+    u.update("web", scheduled=True)
+    assert u.state["web"]["job"] == "updated"
 
 
 def test_manual_update_honors_cooldown_unless_overridden(cup, fake):
@@ -1298,7 +1305,10 @@ def test_cooldown_info_without_build_date(cup, fake):
     u = cup(None)
     u.check("web")
     info = u.cooldown_info("web", fake.inspect("web"))
-    assert info["until"] is None and "no build date" in info["message"]
+    assert info["since"] == "seen" and info["until"] == pytest.approx(time.time() + 86400, abs=5)
+    u.state["web"]["latest_seen"] = None  # state from before first-seen was tracked
+    info = u.cooldown_info("web", fake.inspect("web"))
+    assert info["until"] is None and "it has no build date; not applying it" in info["message"]
     assert Updater(fake, registry=u.registry).cooldown_info("web", fake.inspect("web")) is None
 
 
@@ -1308,11 +1318,23 @@ def test_cooldown_holds_image_whose_details_could_not_be_read(cup, fake):
     u.update("web", scheduled=True)
     st = u.state["web"]
     assert st["job"] == "cooldown" and "pull" not in fake.calls
-    assert "details couldn't be read yet" in st["message"]
+    assert "first seen" in st["message"] and "(its details couldn't be read)" in st["message"]
     u.registry.info_fail = None  # the next check reads them: normal cooldown by build date
     u.registry._info["created"] = _iso(2 * 86400)
     u.update("web", scheduled=True)
     assert u.state["web"]["job"] == "updated"
+
+
+def test_first_seen_resets_for_a_newer_image(cup, fake):
+    u = cup(None)
+    u.check("web")
+    u.state["web"]["latest_seen"] = 1.0
+    u._set("web", latest={**u.state["web"]["latest"]})  # same digest: kept
+    assert u.state["web"]["latest_seen"] == 1.0
+    u._set("web", latest={**u.state["web"]["latest"], "digest": "sha256:other"})  # newer image
+    assert u.state["web"]["latest_seen"] == pytest.approx(time.time(), abs=5)
+    u._set("web", latest=None)
+    assert u.state["web"]["latest_seen"] is None and u.state["web"]["latest_key"] is None
 
 
 def test_cooldown_label_overrides_and_disables(cup, fake):

@@ -728,10 +728,11 @@ function leftText(sec) {
   return (d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`) + " left";
 }
 function coolText(c) {
-  const cd = c.cooldown, span = cd.delay ? `${Math.round(cd.delay / 3600)}h cooldown` : "cooldown";
-  if (!cd.until && c.latest?.note)
-    return `in ${span} · its version and build date couldn't be read yet, so it isn't applied automatically; the next check tries again (or use Update…)`;
+  const cd = c.cooldown;
+  let span = cd.delay ? `${Math.round(cd.delay / 3600)}h cooldown` : "cooldown";
   if (!cd.until) return `in ${span} · no usable build date, so it isn't applied automatically: use Update…`;
+  if (cd.since === "seen") span += c.latest?.note ? " (from when it was first seen: its details couldn't be read)"
+                                                 : " (from when it was first seen: no usable build date)";
   const at = new Date(cd.until * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const left = leftText(cd.until - Date.now() / 1000);
   if (!AUTO || c.pinned || c.monitor_only || c.protected)
@@ -1670,7 +1671,7 @@ function openCooldown(name) {
   const age = built ? Math.max(0, Date.now() - built.getTime()) / 3600000 : null;
   const until = c.cooldown.until ? new Date(c.cooldown.until * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : null;
   $("ctitle").textContent = `Update ${name} during its cooldown?`;
-  $("ctext").textContent = (built ? `The new image of ${c.image} was built ${age < 1 ? "less than an hour" : `${Math.round(age)} hour${Math.round(age) === 1 ? "" : "s"}`} ago` : `The new image of ${c.image} has no build date`) +
+  $("ctext").textContent = (built && c.cooldown.since !== "seen" ? `The new image of ${c.image} was built ${age < 1 ? "less than an hour" : `${Math.round(age)} hour${Math.round(age) === 1 ? "" : "s"}`} ago` : `The new image of ${c.image} has no usable build date, so its cooldown counts from when Updock first saw it`) +
     `, and the cooldown is ${Math.round(c.cooldown.delay / 3600)}h${until ? ` (it would be applied automatically after ${until})` : ""}. ` +
     "The cooldown gives broken or compromised releases time to be noticed and pulled before they reach you. Updating now skips that safety margin.";
   gateDialog();
