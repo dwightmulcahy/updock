@@ -880,11 +880,16 @@ function render() {
   if (view.group) {
     const groups = new Map();
     for (const c of rows) { const k = c.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
-    const keys = [...groups.keys()].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
-    // a project of one container is just its row: nothing to expand or collapse
+    // a project of one container is just its row: nothing to expand or collapse. Projects
+    // come first (by name), then those single rows (in the chosen sort order), then the
+    // containers that aren't in a Compose project
     const solo = k => k && DATA.filter(c => c.project === k).length === 1;
-    html = keys.map(k => solo(k) ? rowHtml(groups.get(k)[0], false) : groupRow(k, groups.get(k)) +
-      (view.collapsed.includes(k) ? "" : groups.get(k).map(c => rowHtml(c, !!k)).join(""))).join("");
+    const keys = [...groups.keys()].filter(k => k && !solo(k)).sort((a, b) => a.localeCompare(b));
+    const group = k => groupRow(k, groups.get(k)) +
+      (view.collapsed.includes(k) ? "" : groups.get(k).map(c => rowHtml(c, !!k)).join(""));
+    html = keys.map(group).join("") +
+      rows.filter(c => solo(c.project)).map(c => rowHtml(c, false)).join("") +
+      (groups.has("") ? group("") : "");
   } else html = rows.map(c => rowHtml(c, false)).join("");
   $("rows").innerHTML = html || `<tr><td colspan="4" class="empty">${DATA.length ? "No containers match this filter." : "Loading…"}</td></tr>`;
 }
