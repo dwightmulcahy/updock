@@ -146,12 +146,16 @@ def test_group_by_project_and_project_run(page):
 
 
 def test_project_of_one_container_is_just_its_row(page, up):
-    up.d.ctrs["private"]["Config"]["Labels"] = {"com.docker.compose.project": "vault"}
+    up.d.ctrs["private"]["Config"]["Labels"] = {"com.docker.compose.project": "aaa"}
     page.reload()
     page.check("#group")
     expect(page.locator("tr.grp", has_text="shop")).to_have_count(1)
-    expect(page.locator("tr.grp", has_text="vault")).to_have_count(0)  # no header to expand
+    expect(page.locator("tr.grp", has_text="aaa")).to_have_count(0)  # no header to expand
     expect(row(page, "private")).to_be_visible()
+    # projects first, then single rows (even "aaa"), then containers in no project
+    order = page.eval_on_selector_all("#rows > tr", "trs => trs.map(t => t.textContent)")
+    pos = lambda text: next(i for i, t in enumerate(order) if text in t)  # noqa: E731
+    assert pos("shop") < pos("private") < pos("Not in a Compose project")
     page.click("#gcollapse")  # Collapse all hides shop's rows, not the solo one
     expect(row(page, "web")).to_have_count(0)
     expect(row(page, "private")).to_be_visible()
