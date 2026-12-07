@@ -106,6 +106,8 @@
   #menu button { display:block; width:100%; text-align:left; background:none; padding:7px 10px; border-radius:5px; }
   #menu button:hover:not(:disabled) { background:var(--line); filter:none; }
   #menu hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
+  #menu .msub { display:flex; justify-content:space-between; gap:16px; } #menu .caret { color:var(--muted); transition:transform .15s; }
+  #menu .msub[aria-expanded="true"] .caret { transform:rotate(90deg); } #menu .mchild { padding-left:22px; }
   .empty { padding:28px; text-align:center; color:var(--dim); }
   /* schedule strip under the header: next run, window, disk, signed-in user */
   #schedbar { display:flex; align-items:center; gap:10px; padding:7px 24px; font-size:13px; background:var(--info-bg);
@@ -955,15 +957,33 @@ function toggleRow(name) { OPEN.has(name) ? OPEN.delete(name) : OPEN.add(name); 
 function setFilter(k) { view.filter = k; saveView(); render(); }
 
 // ---------- menus ----------
+// items: {label, run, disabled} | "-" | {label, sub: [items]}: a section that opens in place
+// (one at a time), so long menus start short
 function showMenu(ev, items) {
-  const m = $("menu");
-  m.innerHTML = items.map(i => i === "-" ? "<hr>" : `<button ${i.disabled ? "disabled" : ""} data-i="${items.indexOf(i)}">${esc(i.label)}</button>`).join("");
-  m.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { closeMenu(); items[b.dataset.i].run(); });
+  const m = $("menu"), flat = [];
+  const btn = (i, cls) => { flat.push(i); return `<button class="${cls}" ${i.disabled ? "disabled" : ""} data-i="${flat.length - 1}">${esc(i.label)}</button>`; };
+  m.innerHTML = items.map((i, k) => i === "-" ? "<hr>" : !i.sub ? btn(i, "")
+    : `<button class="msub" aria-expanded="false" data-s="${k}">${esc(i.label)}<span class="caret" aria-hidden="true">▸</span></button>` +
+      `<div class="msubs" data-s="${k}" hidden>${i.sub.map(x => btn(x, "mchild")).join("")}</div>`).join("");
+  m.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { closeMenu(); flat[b.dataset.i].run(); });
+  const r = ev.currentTarget.getBoundingClientRect();
+  const place = () => {
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+    const top = r.bottom + h + 8 > innerHeight ? r.top - h - 4 : r.bottom + 4;
+    m.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + "px";  // long menus stay on screen
+  };
+  m.querySelectorAll("button.msub").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const open = b.getAttribute("aria-expanded") !== "true";
+    m.querySelectorAll("button.msub").forEach(o => {
+      o.setAttribute("aria-expanded", "false"); m.querySelector(`.msubs[data-s="${o.dataset.s}"]`).hidden = true; });
+    b.setAttribute("aria-expanded", String(open));
+    m.querySelector(`.msubs[data-s="${b.dataset.s}"]`).hidden = !open;
+    place();
+  });
   m.hidden = false;
-  const r = ev.currentTarget.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
-  const top = r.bottom + h + 8 > innerHeight ? r.top - h - 4 : r.bottom + 4;
-  m.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + "px";  // long menus stay on screen
+  place();
 }
 function closeMenu() { $("menu").hidden = true; }
 document.addEventListener("click", e => { if (!e.target.closest("#menu") && !e.target.closest(".more")) closeMenu(); });
@@ -974,30 +994,35 @@ function rowMenu(ev, name) {
   const c = DATA.find(x => x.name === name); if (!c) return;
   const n = encodeURIComponent(name), dis = busy(c.job) || !c.eligible, lock = dis || !!c.protected;
   const notes = (c.update_available && c.latest && c.latest.changelog) || (c.current && c.current.changelog);
+  // the everyday actions on top; the rest in three sections that open in place
   showMenu(ev, [
     { label: "Check now", disabled: dis, run: () => post(`/api/containers/${n}/check`) },
     { label: c.update_available ? "Update now" : "Update (pull & apply if newer)", disabled: lock, run: () => c.update_available && c.approval ? openApproval(name) : c.update_available && c.cooldown ? openCooldown(name) : post(`/api/containers/${n}/update`) },
-    { label: "Recreate (same image)", disabled: lock, run: () => confirm(`Recreate ${name} with its current image?`) && post(`/api/containers/${n}/update?force=true`) },
-    ...powerItems(c, n),
-    "-",
     { label: "Versions…", disabled: lock, run: () => openVersions(name) },
-    { label: "Version update policy…", disabled: dis, run: () => openVersionPolicy(name) },
-    { label: "Schedule…", disabled: dis, run: () => openSchedule(name) },
-    { label: "Stop timeout…", disabled: dis, run: () => openStopTimeout(name) },
-    { label: "Old images…", disabled: dis, run: () => openKeepImages(name) },
     ...(c.previous ? [{ label: `Roll back to ${prevLabel(c.previous)}`, disabled: lock,
         run: () => confirm(`Roll ${name} back to ${prevLabel(c.previous)}? It will be pinned so scheduled runs don't update it again.`) && post(`/api/containers/${n}/rollback`) }] : []),
-    "-",
-    { label: c.pinned ? "Unpin (allow scheduled updates)" : "Pin (scheduled runs only check)", disabled: !c.eligible, run: () => post(`/api/containers/${n}/pin?pinned=${!c.pinned}`) },
-    { label: c.skip_cooldown ? "Use the cooldown again" : "No cooldown for this container…", disabled: !c.eligible,
-      run: () => c.skip_cooldown ? setCooldown(name, false) : openExempt(name) },
-    "-",
-    { label: "Docker logs…", run: () => openContainerView(name, "logs") },
-    { label: "Inspect…", run: () => openContainerView(name, "inspect") },
-    { label: "Updock's log for it", run: () => pickContainer(name) },
-    ...(safeUrl(notes) ? [{ label: "Release notes ↗", run: () => open(notes, "_blank", "noopener") }] : []),
     ...(c.job === "auth-required" ? [{ label: "Add registry login…", run: () => openLogins(c.auth_host || "") }] : []),
-    ...(ALLOW_DELETE ? ["-", { label: "Delete container…", disabled: lock || c.excluded === "this is Updock", run: () => openDelete(name) }] : []),
+    "-",
+    { label: "Container", sub: [
+      ...powerItems(c, n),
+      { label: "Recreate (same image)", disabled: lock, run: () => confirm(`Recreate ${name} with its current image?`) && post(`/api/containers/${n}/update?force=true`) },
+      ...(ALLOW_DELETE ? [{ label: "Delete container…", disabled: lock || c.excluded === "this is Updock", run: () => openDelete(name) }] : []),
+    ] },
+    { label: "Update settings", sub: [
+      { label: c.pinned ? "Unpin (allow scheduled updates)" : "Pin (scheduled runs only check)", disabled: !c.eligible, run: () => post(`/api/containers/${n}/pin?pinned=${!c.pinned}`) },
+      { label: c.skip_cooldown ? "Use the cooldown again" : "No cooldown for this container…", disabled: !c.eligible,
+        run: () => c.skip_cooldown ? setCooldown(name, false) : openExempt(name) },
+      { label: "Version update policy…", disabled: dis, run: () => openVersionPolicy(name) },
+      { label: "Schedule…", disabled: dis, run: () => openSchedule(name) },
+      { label: "Stop timeout…", disabled: dis, run: () => openStopTimeout(name) },
+      { label: "Old images…", disabled: dis, run: () => openKeepImages(name) },
+    ] },
+    { label: "Logs & details", sub: [
+      { label: "Docker logs…", run: () => openContainerView(name, "logs") },
+      { label: "Inspect…", run: () => openContainerView(name, "inspect") },
+      { label: "Updock's log for it", run: () => pickContainer(name) },
+      ...(safeUrl(notes) ? [{ label: "Release notes ↗", run: () => open(notes, "_blank", "noopener") }] : []),
+    ] },
   ]);
 }
 const THEMES = ["auto", "light", "dark"];
