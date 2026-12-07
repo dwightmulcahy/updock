@@ -796,6 +796,71 @@ def test_badge_offers_self_update_when_allowed(page, monkeypatch):
     expect(page.locator("#sdlg")).to_be_visible()
 
 
+class FakeSelf:
+    """Plays a self-update: started, helper running, then `end` (a result or a new version)."""
+    def __init__(self, end):
+        self.started, self.end, self.allowed = None, end, True
+
+    def summary(self):
+        return {"version": "0.17.1", "update_available": True, "latest": "0.18.0", "notes": None,
+                "last_check": 1, "allowed": True}
+
+    def preflight(self):
+        return {}
+
+    def start_safely(self):
+        self.started = time.time()
+        return "updock-self-update"
+
+    def status(self):
+        age = time.time() - self.started if self.started else -1
+        from app import main
+        base = {"allowed": True, "found": True, "version": main.VERSION, "error": None,
+                "in_progress": True, "result": None, "image": "updock:latest", "update_available": True}
+        if age >= 2.5:
+            base["result"] = {"status": "running", "started": self.started}
+        if age >= 6:
+            base.update(self.end(base))
+        return base
+
+
+def _start_self_update(page, monkeypatch, end):
+    from app import main
+    monkeypatch.setattr(main, "SELF", FakeSelf(end))
+    page.reload()
+    page.locator("#ver").press("Enter")
+    page.locator("#ugo").click()
+    page.click("#sgo")
+
+
+def test_self_update_shows_progress_and_failure(page, monkeypatch):
+    _start_self_update(page, monkeypatch, lambda b: {"result": {
+        "status": "rolled-back", "started": time.time() - 6, "error": "healthcheck failed"}})
+    steps = page.locator("#ssteps li")
+    expect(steps).to_have_count(4)
+    expect(page.locator("#ssteps li.now")).to_contain_text("Pulling the new image")
+    expect(page.locator("#ssteps li.now")).to_contain_text("Handing over", timeout=8000)
+    expect(page.locator("#ssteps li.fail")).to_contain_text("Waiting for the new Updock", timeout=8000)
+    expect(page.locator("#smsg")).to_have_text("Rolled back: healthcheck failed")
+    expect(page.locator("#sgo")).to_be_hidden()
+    expect(page.locator("#sclose")).to_have_text("Close")
+
+
+def test_self_update_reloads_when_the_new_version_answers(page, monkeypatch):
+    page.evaluate("window.__before = 1")
+    _start_self_update(page, monkeypatch, lambda b: {"version": "0.18.0", "in_progress": False})
+    expect(page.locator("#sclose")).to_have_text("Close (it keeps going)")
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        try:
+            if page.evaluate("window.__before") is None:
+                break
+        except Exception:
+            pass
+        time.sleep(0.2)
+    assert page.evaluate("window.__before") is None  # the page reloaded
+
+
 def test_badge_opens_whats_new_when_current(page, monkeypatch):
     _updock_summary(monkeypatch, update_available=False, latest=None)
     page.reload()

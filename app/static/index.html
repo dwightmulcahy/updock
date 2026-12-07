@@ -123,6 +123,10 @@
   #runbar .x { background:none; color:var(--dim); padding:2px 8px; }
   .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--accent-soft); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; margin-right:6px; }
   @keyframes spin { to { transform:rotate(360deg); } }
+  .ssteps { margin:4px 0; padding-left:0; list-style:none; display:grid; gap:6px; }
+  .ssteps li { color:var(--muted); } .ssteps li.now { color:var(--text); font-weight:600; }
+  .ssteps li.done { color:var(--text); } .ssteps li.done::before { content:"✓ "; color:var(--ok); }
+  .ssteps li.fail { color:var(--err); font-weight:600; }
   @media (prefers-reduced-motion: reduce) { .spin { animation:none; } }
   .queued { background:var(--queued-bg); color:var(--dim); }
   .steps { display:flex; gap:4px; margin-top:6px; flex-wrap:wrap; }
@@ -559,8 +563,9 @@
   <p id="stext" class="meta" style="max-width:440px;line-height:1.5">A helper container replaces Updock with the new image, waits for its healthcheck and rolls back if it fails. The page reconnects when it's done.</p>
   <form id="sform" onsubmit="selfUpdate(event)" style="display:grid;gap:8px">
     <input id="spass" type="password" placeholder="Updock password (the one you sign in with)" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore hidden>
+    <ol id="ssteps" class="ssteps" hidden aria-live="polite"></ol>
     <div class="meta" id="smsg" role="status"></div>
-    <div class="row"><button type="button" onclick="sdlg.close()">Cancel</button>
+    <div class="row"><button type="button" id="sclose" onclick="sdlg.close()">Cancel</button>
       <button class="primary" type="submit" id="sgo">Update Updock</button></div>
   </form>
 </dialog>
@@ -1425,18 +1430,49 @@ async function selfCheck() {
 }
 function openSelfUpdate() {
   $("spass").hidden = GATE !== "password"; $("spass").required = GATE === "password"; $("spass").value = "";
-  $("smsg").textContent = ""; $("sgo").disabled = false;
+  $("smsg").textContent = ""; $("sgo").disabled = false; $("sgo").hidden = false;
+  $("ssteps").hidden = true; $("stext").hidden = false; $("sclose").textContent = "Cancel";
   sdlg.showModal();
+}
+// once started, the dialog follows the update until the new Updock answers, then reloads
+const SELF_STEPS = ["Pulling the new image", "Handing over to the helper container",
+                    "Waiting for the new Updock to start and pass its healthcheck", "Done: reloading the page"];
+function selfStep(i, failed) {
+  $("ssteps").innerHTML = SELF_STEPS.map((t, k) =>
+    `<li class="${k < i ? "done" : k === i ? (failed ? "fail" : "now") : ""}">${k === i && !failed && i < 3 ? '<span class="spin"></span>' : ""}${esc(t)}</li>`).join("");
 }
 async function selfUpdate(ev) {
   ev.preventDefault();
+  if ($("sgo").disabled) return;
   $("sgo").disabled = true; $("smsg").textContent = "Starting…";
   const r = await fetch("/api/self/update", { method: "POST",
     headers: { "Content-Type": "application/json", "X-Updock-Request": "1" }, body: JSON.stringify({ password: $("spass").value }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { $("sgo").disabled = false; $("smsg").textContent = d.detail || `Failed (${r.status})`; return; }
-  $("smsg").textContent = "Pulling the new image and handing over to the helper; this page reconnects by itself.";
-  setTimeout(() => { sdlg.close(); loadSelf(); }, 3000);
+  $("spass").hidden = true; $("sgo").hidden = true; $("stext").hidden = true; $("ssteps").hidden = false;
+  $("sclose").textContent = "Close (it keeps going)";
+  followSelfUpdate(Date.now() / 1000, SERVER_VERSION || (UPDOCK && UPDOCK.version));
+}
+async function followSelfUpdate(t0, from) {
+  let step = 0, gone = false;
+  const tick = () => { $("smsg").textContent = `${Math.floor(Date.now() / 1000 - t0)}s`; };
+  selfStep(0); tick();
+  while (Date.now() / 1000 - t0 < 600) {
+    await new Promise(res => setTimeout(res, 1500));
+    tick();
+    let s = null;
+    try { const r = await fetch("/api/self", { cache: "no-store" }); s = r.ok ? await r.json() : null; } catch (e) { s = null; }
+    if (!s) { gone = true; step = Math.max(step, 2); selfStep(step); continue; }  // Updock is restarting
+    const res = s.result && (s.result.started || 0) >= t0 - 5 ? s.result : null;
+    if (s.version && from && s.version !== from) { selfStep(3); $("smsg").textContent = `Now running ${vlabel(s.version)}.`; setTimeout(() => location.reload(), 800); return; }
+    if (s.error && !s.in_progress) { selfStep(step, true); $("smsg").textContent = `Not started: ${s.error}`; break; }
+    if (res && (res.status === "failed" || res.status === "rolled-back")) {
+      selfStep(2, true); $("smsg").textContent = `${res.status === "rolled-back" ? "Rolled back" : "Failed"}: ${res.error || "see the Logs tab"}`; break; }
+    if (res && res.status === "ok") { selfStep(3); setTimeout(() => location.reload(), 800); return; }
+    step = Math.max(step, gone ? 2 : res ? 1 : 0); selfStep(step);
+  }
+  if (Date.now() / 1000 - t0 >= 600) $("smsg").textContent = "This is taking longer than expected; check the Logs tab.";
+  $("sclose").textContent = "Close"; loadSelf();
 }
 fetch("/api/containers").then(r => r.json()).then(d => { if (d.self_update) loadSelf(); }).catch(() => {});
 
