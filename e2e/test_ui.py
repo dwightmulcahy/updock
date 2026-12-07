@@ -278,11 +278,33 @@ def test_status_icon_and_check_after_update(page, up):
     up.check_only("web")
     page.reload()
     expect(row(page, "web").locator(".sicon.up")).to_have_attribute("title", "update available")
-    expect(page.locator("thead th")).to_have_count(4)
+    expect(page.locator("thead th")).to_have_count(7)
     up.update("web")  # an updated container is on the latest version: show the check mark
     page.reload()
     expect(row(page, "web").locator(".sicon.ok")).to_have_attribute("title", "updated")
     expect(row(page, "web").locator(".ver .same")).to_be_visible()
+
+
+def test_project_policy_and_updated_columns(page, up):
+    page.set_viewport_size({"width": 1600, "height": 900})
+    up.d.ctrs["web"]["Config"]["Labels"].update({"updock.stop-timeout": "45", "updock.keep-images": "3"})
+    up.pin("web", True)
+    up.state["web"]["last_update"] = time.time() - 3 * 86400
+    page.reload()
+    r = row(page, "web")
+    expect(r.locator("td.t-proj")).to_have_text("shop")
+    expect(r.locator("td.t-pol .badge")).to_have_text(["pinned", "stop 45s", "keep 3"])
+    expect(r.locator("td.t-name .badge", has_text="pinned")).to_have_count(0)  # moved out of the name
+    expect(r.locator("td.t-upd")).to_have_text("3d ago")
+    expect(row(page, "db").locator("td.t-pol")).to_have_text("—")
+    page.check("#group")  # grouped: the project column is redundant
+    expect(page.locator("th.h-proj")).to_be_hidden()
+    page.uncheck("#group")
+    expect(page.locator("th.h-proj")).to_be_visible()
+    page.set_viewport_size({"width": 1280, "height": 900})
+    expect(page.locator("th.h-proj")).to_be_hidden()  # narrower: project goes first
+    expect(page.locator("th.h-pol")).to_be_visible()
+    up.pin("web", False)
 
 
 def test_version_opens_whats_new_and_menu_opens_build_info(page):
