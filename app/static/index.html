@@ -876,7 +876,9 @@ function render() {
     const groups = new Map();
     for (const c of rows) { const k = c.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     const keys = [...groups.keys()].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
-    html = keys.map(k => groupRow(k, groups.get(k)) +
+    // a project of one container is just its row: nothing to expand or collapse
+    const solo = k => k && DATA.filter(c => c.project === k).length === 1;
+    html = keys.map(k => solo(k) ? rowHtml(groups.get(k)[0], false) : groupRow(k, groups.get(k)) +
       (view.collapsed.includes(k) ? "" : groups.get(k).map(c => rowHtml(c, !!k)).join(""))).join("");
   } else html = rows.map(c => rowHtml(c, false)).join("");
   $("rows").innerHTML = html || `<tr><td colspan="4" class="empty">${DATA.length ? "No containers match this filter." : "Loading…"}</td></tr>`;
