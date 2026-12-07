@@ -8,6 +8,18 @@ from playwright.sync_api import expect
 def row(page, name):
     return page.locator(f'tr.row[data-name="{name}"]')
 
+def menu_item(page, name):
+    """A row-menu button, opening its section ("Container", "Update settings", …) first."""
+    menu = page.locator("#menu")
+    btn = menu.get_by_role("button", name=name, include_hidden=True).first
+    if not btn.count():
+        return menu.get_by_role("button", name=name)
+    sec = btn.evaluate("b => b.closest('.msubs') ? b.closest('.msubs').dataset.s : null")
+    if sec is not None and not btn.is_visible():
+        menu.locator(f'button.msub[data-s="{sec}"]').click()
+    return menu.get_by_role("button", name=name)
+
+
 
 def test_lists_containers_and_filters(page):
     expect(page.locator("tr.row")).to_have_count(4)
@@ -67,6 +79,16 @@ def test_row_menu(page):
     menu = page.locator("#menu")
     expect(menu).to_be_visible()
     expect(menu).to_contain_text("Versions…")
+    # short at first: the rest is in sections that open in place, one at a time
+    for item in ("Schedule…", "Docker logs…", "Recreate (same image)"):
+        expect(menu.get_by_role("button", name=item)).to_be_hidden()
+    menu.get_by_role("button", name="Update settings").click()
+    expect(menu.get_by_role("button", name="Schedule…")).to_be_visible()
+    expect(menu.get_by_role("button", name="Update settings")).to_have_attribute("aria-expanded", "true")
+    menu.get_by_role("button", name="Logs & details").click()
+    expect(menu.get_by_role("button", name="Docker logs…")).to_be_visible()
+    expect(menu.get_by_role("button", name="Schedule…")).to_be_hidden()
+    expect(menu).to_be_visible()  # opening a section doesn't close the menu
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
 
@@ -75,9 +97,9 @@ def test_power_actions_from_the_menu(page, up):
     r = row(page, "web")
     r.locator("button.more").click()
     for label in ("Restart", "Pause", "Stop…"):
-        expect(page.locator("#menu").get_by_role("button", name=label)).to_be_visible()
+        expect(menu_item(page, label)).to_be_visible()
     page.once("dialog", lambda d: d.accept())
-    page.locator("#menu").get_by_role("button", name="Stop…").click()
+    menu_item(page, "Stop…").click()
     deadline = time.time() + 5
     while not getattr(up.d, "stopped", None) and time.time() < deadline:
         time.sleep(0.05)
@@ -85,8 +107,8 @@ def test_power_actions_from_the_menu(page, up):
     up.d.ctrs["web"]["State"] = {"Running": False}
     page.reload()
     row(page, "web").locator("button.more").click()
-    expect(page.locator("#menu").get_by_role("button", name="Start")).to_be_visible()
-    expect(page.locator("#menu").get_by_role("button", name="Restart")).to_have_count(0)
+    expect(menu_item(page, "Start")).to_be_visible()
+    expect(menu_item(page, "Restart")).to_have_count(0)
 
 
 def test_prune_unused_images(page, up):
@@ -103,7 +125,7 @@ def test_docker_logs_and_inspect(page, up):
     up.d.ctrs["web"]["Config"]["Env"] = ["SECRET_KEY=abc", "TZ=UTC"]
     r = row(page, "web")
     r.locator("button.more").click()
-    page.get_by_role("button", name="Docker logs…").click()
+    menu_item(page, "Docker logs…").click()
     expect(page.locator("#cvtitle")).to_have_text("Docker logs: web")
     expect(page.locator("#cvout")).to_contain_text("hello")
     page.select_option("#cvtail", "1000")
@@ -111,7 +133,7 @@ def test_docker_logs_and_inspect(page, up):
     assert up.d.logs_tail == 1000
     page.keyboard.press("Escape")
     r.locator("button.more").click()
-    page.get_by_role("button", name="Inspect…").click()
+    menu_item(page, "Inspect…").click()
     expect(page.locator("#cvout")).to_contain_text('"SECRET_KEY=•••"')
     expect(page.locator("#cvout")).to_contain_text('"TZ=UTC"')
     expect(page.locator("#cvtail")).to_be_hidden()
@@ -143,6 +165,24 @@ def test_group_by_project_and_project_run(page):
     grp.get_by_role("button", name="Check").click()
     expect(page.locator("#runbar")).to_contain_text("finished", timeout=10000)
     expect(page.locator("#runbar")).to_contain_text("2 containers")
+
+
+def test_project_of_one_container_is_just_its_row(page, up):
+    up.d.ctrs["private"]["Config"]["Labels"] = {"com.docker.compose.project": "aaa"}
+    page.reload()
+    page.check("#group")
+    expect(page.locator("tr.grp", has_text="shop")).to_have_count(1)
+    expect(page.locator("tr.grp", has_text="aaa")).to_have_count(0)  # no header to expand
+    expect(row(page, "private")).to_be_visible()
+    # projects first, then single rows (even "aaa"), then containers in no project
+    order = page.eval_on_selector_all("#rows > tr", "trs => trs.map(t => t.textContent)")
+    pos = lambda text: next(i for i, t in enumerate(order) if text in t)  # noqa: E731
+    assert pos("shop") < pos("private") < pos("Not in a Compose project")
+    page.click("#gcollapse")  # Collapse all hides shop's rows, not the solo one
+    expect(row(page, "web")).to_have_count(0)
+    expect(row(page, "private")).to_be_visible()
+    page.click("#gexpand")
+    up.d.ctrs["private"]["Config"]["Labels"] = {}
 
 
 def test_group_of_stopped_containers_is_dimmed(page, up):
@@ -229,7 +269,7 @@ def test_tabs_and_about(page, up):
     expect(nav.locator("a[aria-current=page]")).to_have_text("About")
     nav.get_by_role("link", name="Containers").click()
     row(page, "db").locator("button.more").click()
-    page.get_by_role("button", name="Updock's log for it").click()
+    menu_item(page, "Updock's log for it").click()
     expect(page.locator("#tab-logs")).to_be_visible()
     assert page.url.endswith("#logs")
 
@@ -344,7 +384,7 @@ def test_delete_container_needs_name_and_password(page, up, monkeypatch):
     page.context.set_extra_http_headers({"Authorization": "Basic YWRtaW46czNjcmV0"})
     page.reload()
     row(page, "web").locator("button.more").click()
-    page.get_by_role("button", name="Delete container…").click()
+    menu_item(page, "Delete container…").click()
     dlg = page.locator("#ddlg")
     expect(dlg).to_contain_text('Compose project "shop"')
     expect(page.locator("#dgo")).to_be_disabled()
@@ -438,7 +478,7 @@ def test_protected_container(page, up):
     expect(row(page, "db")).to_contain_text("protected")
     expect(row(page, "db").get_by_role("button", name="Check")).to_be_visible()
     row(page, "db").locator("button.more").click()
-    expect(page.locator("#menu").get_by_role("button", name=re.compile("^Update"))).to_be_disabled()
+    expect(page.locator("#menu").get_by_role("button", name=re.compile(r"^Update (now|\(pull)"))).to_be_disabled()
     page.keyboard.press("Escape")
 
 
@@ -642,7 +682,7 @@ def test_admin_can_exempt_a_container_from_the_cooldown(page, up, monkeypatch):
     r = row(page, "web")
     expect(r.locator(".sicon.cool")).to_be_visible()
     r.locator("button.more").click()
-    page.get_by_role("button", name="No cooldown for this container…").click()
+    menu_item(page, "No cooldown for this container…").click()
     expect(page.locator("#ctitle")).to_have_text("No cooldown for web?")
     page.fill("#cpass", "wrong")
     page.click("#cgo")
@@ -654,7 +694,7 @@ def test_admin_can_exempt_a_container_from_the_cooldown(page, up, monkeypatch):
     expect(r.locator(".sicon.cool")).to_have_count(0)
     assert up.state["web"]["skip_cooldown"] is True
     r.locator("button.more").click()
-    page.get_by_role("button", name="Use the cooldown again").click()
+    menu_item(page, "Use the cooldown again").click()
     expect(r.locator(".badge", has_text="no cooldown")).to_have_count(0)
     expect(r.locator(".sicon.cool")).to_be_visible()
 
@@ -666,7 +706,7 @@ def test_admin_sets_a_per_container_schedule(page, up, monkeypatch):
     page.reload()
     r = row(page, "web")
     r.locator("button.more").click()
-    page.get_by_role("button", name="Schedule…").click()
+    menu_item(page, "Schedule…").click()
     expect(page.locator("#schcurrent")).to_have_text("Uses the global schedule.")
     page.fill("#schcron", "61 * * * *")
     page.fill("#schpass", "s3cret")
@@ -679,7 +719,7 @@ def test_admin_sets_a_per_container_schedule(page, up, monkeypatch):
     expect(badge).to_have_attribute("title", re.compile(r"cron 0 2 \* \* 0 \(set in the UI\)"))
     assert up.state["web"]["schedule_override"] == "0 2 * * 0"
     r.locator("button.more").click()
-    page.get_by_role("button", name="Schedule…").click()
+    menu_item(page, "Schedule…").click()
     expect(page.locator("#schcron")).to_have_value("0 2 * * 0")
     page.fill("#schcron", "")
     page.fill("#schpass", "s3cret")
@@ -694,7 +734,7 @@ def test_admin_sets_a_stop_timeout(page, up, monkeypatch):
     page.reload()
     r = row(page, "web")
     r.locator("button.more").click()
-    page.get_by_role("button", name="Stop timeout…").click()
+    menu_item(page, "Stop timeout…").click()
     expect(page.locator("#setcurrent")).to_contain_text("container's own stop timeout")
     page.fill("#setval", "2h")
     page.fill("#setpass", "s3cret")
@@ -707,7 +747,7 @@ def test_admin_sets_a_stop_timeout(page, up, monkeypatch):
     r.click()
     expect(page.locator("tr.detail")).to_contain_text("stop timeout 120s (set in the UI)")
     r.locator("button.more").click()
-    page.get_by_role("button", name="Stop timeout…").click()
+    menu_item(page, "Stop timeout…").click()
     expect(page.locator("#setval")).to_have_value("120")
 
 
@@ -718,7 +758,7 @@ def test_admin_sets_image_retention(page, up, monkeypatch):
     page.reload()
     r = row(page, "web")
     r.locator("button.more").click()
-    page.get_by_role("button", name="Old images…").click()
+    menu_item(page, "Old images…").click()
     expect(page.locator("#setcurrent")).to_contain_text("the replaced image is removed after an update")
     page.fill("#setval", "many")
     page.fill("#setpass", "s3cret")
@@ -782,6 +822,71 @@ def test_badge_offers_self_update_when_allowed(page, monkeypatch):
     expect(page.locator("#sdlg")).to_be_visible()
 
 
+class FakeSelf:
+    """Plays a self-update: started, helper running, then `end` (a result or a new version)."""
+    def __init__(self, end):
+        self.started, self.end, self.allowed = None, end, True
+
+    def summary(self):
+        return {"version": "0.17.1", "update_available": True, "latest": "0.18.0", "notes": None,
+                "last_check": 1, "allowed": True}
+
+    def preflight(self):
+        return {}
+
+    def start_safely(self):
+        self.started = time.time()
+        return "updock-self-update"
+
+    def status(self):
+        age = time.time() - self.started if self.started else -1
+        from app import main
+        base = {"allowed": True, "found": True, "version": main.VERSION, "error": None,
+                "in_progress": True, "result": None, "image": "updock:latest", "update_available": True}
+        if age >= 2.5:
+            base["result"] = {"status": "running", "started": self.started}
+        if age >= 6:
+            base.update(self.end(base))
+        return base
+
+
+def _start_self_update(page, monkeypatch, end):
+    from app import main
+    monkeypatch.setattr(main, "SELF", FakeSelf(end))
+    page.reload()
+    page.locator("#ver").press("Enter")
+    page.locator("#ugo").click()
+    page.click("#sgo")
+
+
+def test_self_update_shows_progress_and_failure(page, monkeypatch):
+    _start_self_update(page, monkeypatch, lambda b: {"result": {
+        "status": "rolled-back", "started": time.time() - 6, "error": "healthcheck failed"}})
+    steps = page.locator("#ssteps li")
+    expect(steps).to_have_count(4)
+    expect(page.locator("#ssteps li.now")).to_contain_text("Pulling the new image")
+    expect(page.locator("#ssteps li.now")).to_contain_text("Handing over", timeout=8000)
+    expect(page.locator("#ssteps li.fail")).to_contain_text("Waiting for the new Updock", timeout=8000)
+    expect(page.locator("#smsg")).to_have_text("Rolled back: healthcheck failed")
+    expect(page.locator("#sgo")).to_be_hidden()
+    expect(page.locator("#sclose")).to_have_text("Close")
+
+
+def test_self_update_reloads_when_the_new_version_answers(page, monkeypatch):
+    page.evaluate("window.__before = 1")
+    _start_self_update(page, monkeypatch, lambda b: {"version": "0.18.0", "in_progress": False})
+    expect(page.locator("#sclose")).to_have_text("Close (it keeps going)")
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        try:
+            if page.evaluate("window.__before") is None:
+                break
+        except Exception:
+            pass
+        time.sleep(0.2)
+    assert page.evaluate("window.__before") is None  # the page reloaded
+
+
 def test_badge_opens_whats_new_when_current(page, monkeypatch):
     _updock_summary(monkeypatch, update_available=False, latest=None)
     page.reload()
@@ -826,6 +931,12 @@ def test_updates_chip_leaves_out_cooldown(page, up, monkeypatch):
     expect(meta).to_have_count(1)
     expect(meta).not_to_contain_text("update available")
     expect(meta.locator(".g-cool")).to_have_text("1 in cooldown")
+    up.pin("web", True)  # pinned: counted as pinned, not as a cooldown
+    page.reload()
+    shop = page.locator(".gmeta").filter(has_text="1 pinned")
+    expect(shop).to_have_count(1)
+    expect(shop).not_to_contain_text("in cooldown")
+    up.pin("web", False)
     page.locator("#group").uncheck()
 
 
