@@ -145,6 +145,20 @@ def test_group_by_project_and_project_run(page):
     expect(page.locator("#runbar")).to_contain_text("2 containers")
 
 
+def test_project_of_one_container_is_just_its_row(page, up):
+    up.d.ctrs["private"]["Config"]["Labels"] = {"com.docker.compose.project": "vault"}
+    page.reload()
+    page.check("#group")
+    expect(page.locator("tr.grp", has_text="shop")).to_have_count(1)
+    expect(page.locator("tr.grp", has_text="vault")).to_have_count(0)  # no header to expand
+    expect(row(page, "private")).to_be_visible()
+    page.click("#gcollapse")  # Collapse all hides shop's rows, not the solo one
+    expect(row(page, "web")).to_have_count(0)
+    expect(row(page, "private")).to_be_visible()
+    page.click("#gexpand")
+    up.d.ctrs["private"]["Config"]["Labels"] = {}
+
+
 def test_group_of_stopped_containers_is_dimmed(page, up):
     page.check("#group")
     shop = page.locator("tr.grp", has_text="shop")
