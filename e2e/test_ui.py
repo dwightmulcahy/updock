@@ -826,6 +826,12 @@ def test_updates_chip_leaves_out_cooldown(page, up, monkeypatch):
     expect(meta).to_have_count(1)
     expect(meta).not_to_contain_text("update available")
     expect(meta.locator(".g-cool")).to_have_text("1 in cooldown")
+    up.pin("web", True)  # pinned: counted as pinned, not as a cooldown
+    page.reload()
+    shop = page.locator(".gmeta").filter(has_text="1 pinned")
+    expect(shop).to_have_count(1)
+    expect(shop).not_to_contain_text("in cooldown")
+    up.pin("web", False)
     page.locator("#group").uncheck()
 
 

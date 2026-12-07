@@ -895,11 +895,14 @@ const stoppedIn = list => list.filter(c => c.state !== "running" && c.state !== 
 const grpClass = list => list.length && stoppedIn(list) === list.length ? "grp stopped" : "grp";
 function groupHead(k, label, list) {
   const shut = view.collapsed.includes(k);
-  const ups = list.filter(canUpdate).length, cool = list.filter(inCooldown).length;
+  // a pinned container counts as pinned, not as an update or a cooldown: Updock leaves it alone
+  const free = list.filter(c => !c.pinned), pins = list.length - free.length;
+  const ups = free.filter(canUpdate).length, cool = free.filter(inCooldown).length;
   const bad = list.filter(c => PROBLEM.has(c.job)).length;
   const meta = `${list.length} container${list.length === 1 ? "" : "s"}` +
     (ups ? ` · <span class="g-up">${ups} update${ups === 1 ? "" : "s"} available</span>` : "") +
     (cool ? ` · <span class="g-cool">${cool} in cooldown</span>` : "") +
+    (pins ? ` · ${pins} pinned` : "") +
     (bad ? ` · <span class="g-bad">${bad} problem${bad === 1 ? "" : "s"}</span>` : "") +
     (stoppedIn(list) ? ` · ${stoppedIn(list) === list.length ? "all stopped" : `${stoppedIn(list)} stopped`}` : "");
   return `<button class="gtoggle" aria-expanded="${!shut}" title="${shut ? "Expand" : "Collapse"}" onclick='toggleGroup(${esc(JSON.stringify(k))})'><span class="chev">▶</span><span class="gname">${esc(label)}</span></button><span class="gmeta">${meta}</span>`;
