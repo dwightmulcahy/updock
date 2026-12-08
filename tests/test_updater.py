@@ -2744,3 +2744,20 @@ def test_check_run_counts_cooldown_updates_as_cooldown(cup, fake, age, expected)
     u.run_all(update=False)
     assert dict(u.last_run["results"]) == expected
     assert u.state["web"]["job"] == "update-available"  # the row keeps its job; the run counts it
+
+
+def test_list_reports_label_settings(fake, monkeypatch):
+    monkeypatch.setenv("HOSTNAME", "selfhost")
+    ctr = make_ctr()
+    ctr["Config"]["Labels"].update({
+        "updock.semver": "minor", "com.docker.compose.depends_on": "db:service_healthy:true,cache:service_started",
+        "updock.hook.pre-update": "echo", "updock.hook.pre-update-timeout": "30",
+        "updock.hook.post-update": "echo", "updock.health.monitor": "false", "updock.health-url": "http://x/"})
+    fake.add(ctr)
+    row = {r["name"]: r for r in Updater(fake).list()}["web"]
+    assert row["semver"] == "minor" and row["compose_depends"] == ["cache", "db"]
+    assert row["hooks"] == ["post-update", "pre-update"]
+    assert row["health_labels"] == {"health.monitor": "false", "health-url": "http://x/"}
+    fake.ctrs["web"]["Config"]["Labels"] = {}
+    row = {r["name"]: r for r in Updater(fake).list()}["web"]
+    assert (row["semver"], row["compose_depends"], row["hooks"], row["health_labels"]) == (None, [], [], None)
