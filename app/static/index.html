@@ -1030,7 +1030,7 @@ function rowHtml(c, inGroup) {
                       c.cooldown.until ? leftText(c.cooldown.until - Date.now() / 1000) : "") : "") +
                    (c.health && c.health.status === "unhealthy" ? ` <span class="badge unhealthy" title="Health monitor: ${esc(c.health.failures)} failed checks, ${esc(c.health.restarts)} restarts">unhealthy</span>` : "");
     const box = c.eligible ? `<input type="checkbox" class="sel" aria-label="Select ${esc(c.name)}" ${SEL.has(c.name) ? "checked" : ""} onclick="event.stopPropagation();toggleSel(this.closest('tr').dataset.name, this.checked)">` : "";
-    return `<tr class="row ${c.state === "running" ? "" : "stopped"} ${open ? "open" : ""} ${inGroup ? "ingrp" : ""}" data-name="${esc(c.name)}" onclick="toggleRow(this.dataset.name)">
+    return `<tr class="row ${c.state === "running" ? "" : "stopped"} ${open ? "open" : ""} ${inGroup ? "ingrp" : ""}" data-name="${esc(c.name)}" onclick="toggleRow(this.dataset.name, event)">
       <td class="t-name"><div class="nm">${box}<span class="chev">▶</span>${statusIcon(c, st)}${esc(c.name)}${badges}</div>
           <div class="sub" title="${esc(c.image)}">${stateLine(c)} · ${esc(c.image)}</div>
           ${c.progress != null ? `<div class="bar" title="${c.progress}%"><i style="width:${Number(c.progress)}%"></i></div>` : ""}
@@ -1045,7 +1045,10 @@ function rowHtml(c, inGroup) {
     </tr>${open ? detailRow(c) : ""}`;
   }
 }
-function toggleRow(name) { OPEN.has(name) ? OPEN.delete(name) : OPEN.add(name); render(); }
+function toggleRow(name, ev) {
+  if (ev && ev.target.closest("[data-tip]")) return;  // a badge: tapping it shows its tooltip, not the details
+  OPEN.has(name) ? OPEN.delete(name) : OPEN.add(name); render();
+}
 function setFilter(k) { view.filter = k; saveView(); render(); }
 
 // ---------- menus ----------
