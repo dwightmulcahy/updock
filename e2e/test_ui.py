@@ -285,6 +285,21 @@ def test_status_icon_and_check_after_update(page, up):
     expect(row(page, "web").locator(".ver .same")).to_be_visible()
 
 
+def test_tooltip_on_plain_hover_survives_live_updates(page, up):
+    up.pin("web", True)
+    page.set_viewport_size({"width": 1600, "height": 700})
+    page.reload()
+    box = row(page, "web").locator(".pin-badge").bounding_box()
+    tip = page.locator("#tip")
+    page.mouse.move(box["x"] + 4, box["y"] + 4)  # just the pointer: no click, no focus
+    expect(tip).to_have_text("Pinned: scheduled runs only check it")
+    page.evaluate("render()")  # a live update replaces the row under the pointer
+    expect(tip).to_be_visible()
+    page.mouse.move(box["x"] + 4, box["y"] + 200)
+    expect(tip).to_be_hidden()
+    up.pin("web", False)
+
+
 def test_every_policy_setting_has_an_icon(page, up):
     page.set_viewport_size({"width": 1600, "height": 900})
     saved = dict(up.d.ctrs["db"]["Config"]["Labels"])
