@@ -193,6 +193,9 @@
   mark { background:var(--accent-soft); color:inherit; border-radius:2px; }
   .deployed, .reverted { background:var(--purple-bg); color:var(--purple); }
   .pinned-badge { background:var(--pin-bg); color:var(--sel-text); }
+  .badge.ico { display:inline-flex; align-items:center; gap:4px; } .badge.ico svg { width:13px; height:13px; flex:none; }
+  .badge.flame-badge { background:var(--warn-bg); color:var(--warn); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   tr.stopped td { opacity:.55; } tr.stopped td:last-child { opacity:1; }
   .bar { height:4px; background:var(--line); border-radius:2px; margin-top:6px; width:120px; overflow:hidden; }
   .bar > i { display:block; height:100%; background:var(--accent); transition:width .4s; }
@@ -939,14 +942,24 @@ function groupRow(project, list) {
     <td><div class="actions">${all.length ? `<button ${dis} title="Check every container of ${esc(project)}" onclick='startRun("check", ${p})'>Check</button>
     <button ${dis} class="${ups ? "primary" : ""}" title="Update ${esc(project)} in dependency order" onclick='startRun("update", ${p})'>Update</button>` : ""}</div></td></tr>`;
 }
+// small icons for badges: the word stays for screen readers (and tooltips say more)
+const BADGE_ICONS = {
+  pin: '<path d="M9 3h6l-1 6 3 3H7l3-3-1-6z"/><path d="M12 12v9"/>',
+  ice: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3 10.5l3.4-.9-.9-3.4M21 13.5l-3.4.9.9 3.4M3 13.5l3.4.9-.9 3.4M21 10.5l-3.4-.9.9-3.4"/>',
+  flame: '<path d="M12 1.5c.6 3.6 6.5 5.8 6.5 12a6.5 6.5 0 0 1-13 0c0-3.4 2.1-4.9 2.7-7.9 1.6 1.2 2.6 2.9 3 4.7.9-3 .4-6.5.8-8.8z"/><path d="M12 22a2.6 2.6 0 0 1-2.6-2.6c0-1.6 1.4-2.4 1.8-3.9.9.7 1.5 1.6 1.7 2.6.3-.7.4-1.4.4-2 1 .8 1.3 2 1.3 3.3A2.6 2.6 0 0 1 12 22z"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BADGE_ICONS[k]}</svg>`;
+const iconBadge = (k, cls, word, title, extra = "") =>
+  `<span class="badge ico ${cls}" title="${esc(title)}">${icon(k)}<span class="sr">${esc(word)}${extra ? " · " : ""}</span>${extra ? esc(extra) : ""}</span>`;
+
 // per-container settings, shown in the Policy column (a line of their own on phones)
 function policyBadges(c) {
   const b = (text, title) => `<span class="badge pinned-badge"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
   const vp = c.version_policy, tr = c.tag_rules || {};
-  return [c.pinned && b("pinned", "Scheduled runs only check it"),
+  return [c.pinned && iconBadge("pin", "pinned-badge", "pinned", "Pinned: scheduled runs only check it"),
           c.monitor_only && !c.pinned && b("monitor only", "updock.monitor-only: only checked"),
           c.schedule && b("own schedule", scheduleText(c.schedule)),
-          c.skip_cooldown && b("no cooldown", "An admin turned the cooldown off for this container"),
+          c.skip_cooldown && iconBadge("flame", "flame-badge", "no cooldown", "No cooldown: an admin turned the cooldown off for this container"),
           vp && vp.source !== "global" && vp.effective && b(`≤ ${vp.effective}`, `Version policy: ${vp.effective} steps applied automatically (${vp.source === "gui" ? "set in the UI" : "updock.allow label"})`),
           Object.keys(tr).length && b("tag rules", ["include", "exclude", "transform"].filter(k => tr[k]).map(k => `${k} ${tr[k]}`).join(" · ")),
           c.stop_timeout && b(`stop ${c.stop_timeout.seconds}s`, stopText(c.stop_timeout)),
@@ -957,7 +970,8 @@ function rowHtml(c, inGroup) {
   {
     const st = statusText(c), open = OPEN.has(c.name);
     const pol = policyBadges(c);
-    const badges = (inCooldown(c) ? ` <span class="badge cool-badge" title="${esc(coolText(c))}">cooldown${c.cooldown.until ? ` · ${esc(leftText(c.cooldown.until - Date.now() / 1000))}` : ""}</span>` : "") +
+    const badges = (inCooldown(c) ? " " + iconBadge("ice", "cool-badge", "cooldown", `Cooldown: ${coolText(c)}`,
+                      c.cooldown.until ? leftText(c.cooldown.until - Date.now() / 1000) : "") : "") +
                    (c.protected ? ' <span class="badge prot-badge" title="updock.protected=true: only checked, never stopped or updated">protected</span>' : "") +
                    (c.health && c.health.status === "unhealthy" ? ` <span class="badge unhealthy" title="Health monitor: ${esc(c.health.failures)} failed checks, ${esc(c.health.restarts)} restarts">unhealthy</span>` : "");
     const box = c.eligible ? `<input type="checkbox" class="sel" aria-label="Select ${esc(c.name)}" ${SEL.has(c.name) ? "checked" : ""} onclick="event.stopPropagation();toggleSel(this.closest('tr').dataset.name, this.checked)">` : "";

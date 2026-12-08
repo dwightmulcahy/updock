@@ -295,6 +295,9 @@ def test_project_policy_and_updated_columns(page, up):
     expect(r.locator("td.t-proj")).to_have_text("shop")
     expect(r.locator("td.t-pol .badge")).to_have_text(["pinned", "stop 45s", "keep 3"])
     expect(r.locator("td.t-name .badge", has_text="pinned")).to_have_count(0)  # moved out of the name
+    pin = r.locator("td.t-pol .badge.pinned-badge")
+    expect(pin.locator("svg")).to_have_count(1)  # an icon; the word is for screen readers
+    expect(pin).to_have_attribute("title", "Pinned: scheduled runs only check it")
     expect(r.locator("td.t-upd")).to_have_text("3d ago")
     expect(row(page, "db").locator("td.t-pol")).to_have_text("—")
     page.check("#group")  # grouped: the project column is redundant
@@ -545,6 +548,7 @@ def test_cooldown_shown_on_row_detail_and_filter(page, up, monkeypatch):
     page.reload()
     r = row(page, "web")
     expect(r.locator(".cool-badge")).to_have_text(re.compile(r"^cooldown · 21h 5\dm left$"))
+    expect(r.locator(".cool-badge svg")).to_have_count(1)
     expect(r.locator(".cool-badge")).to_have_attribute(
         "title", re.compile("applied by the first scheduled run after"))
     r.click()
@@ -713,6 +717,7 @@ def test_admin_can_exempt_a_container_from_the_cooldown(page, up, monkeypatch):
     page.click("#cgo")
     expect(page.locator("#cdlg")).to_be_hidden()
     expect(r.locator(".badge", has_text="no cooldown")).to_be_visible()
+    expect(r.locator(".badge.flame-badge svg")).to_have_count(1)
     expect(r.locator(".sicon.cool")).to_have_count(0)
     assert up.state["web"]["skip_cooldown"] is True
     r.locator("button.more").click()
