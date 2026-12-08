@@ -285,6 +285,31 @@ def test_status_icon_and_check_after_update(page, up):
     expect(row(page, "web").locator(".ver .same")).to_be_visible()
 
 
+def test_every_policy_setting_has_an_icon(page, up):
+    page.set_viewport_size({"width": 1600, "height": 900})
+    saved = dict(up.d.ctrs["db"]["Config"]["Labels"])
+    up.d.ctrs["db"]["Config"]["Labels"].update({
+        "updock.protected": "true", "updock.monitor-only": "true", "updock.allow": "minor",
+        "updock.semver": "patch", "updock.tag.exclude": "-rc", "updock.depends-on": "cache",
+        "com.docker.compose.depends_on": "web:service_started", "updock.hook.pre-update": "echo hi",
+        "updock.hook.pre-update-timeout": "30", "updock.health.restart-after": "3",
+        "updock.schedule": "0 2 * * 0", "updock.stop-timeout": "1m", "updock.keep-images": "0"})
+    page.reload()
+    pol = row(page, "db").locator("td.t-pol .badge")
+    expect(pol).to_have_text(["protected", "monitor only", "own schedule", "version policy · minor",
+                              "follows tags · patch", "tag rules", "depends on", "hooks",
+                              "health settings", "stop timeout · 60s", "old images · all"])
+    expect(pol.locator("svg")).to_have_count(11)
+    tip = page.locator("#tip")
+    for word, text in [("depends on", "Depends on: cache, web"), ("hooks", "Lifecycle hooks: pre-update"),
+                       ("health settings", "restart after 3 failed checks"),
+                       ("follows tags", "up to a patch step"), ("tag rules", "exclude -rc")]:
+        pol.filter(has_text=word).hover()
+        expect(tip).to_contain_text(text)
+    expect(row(page, "db").locator("td.t-name .badge", has_text="protected")).to_have_count(0)
+    up.d.ctrs["db"]["Config"]["Labels"] = saved
+
+
 def test_project_policy_and_updated_columns(page, up):
     page.set_viewport_size({"width": 1600, "height": 900})
     up.d.ctrs["web"]["Config"]["Labels"].update({"updock.stop-timeout": "45", "updock.keep-images": "3"})
@@ -293,7 +318,7 @@ def test_project_policy_and_updated_columns(page, up):
     page.reload()
     r = row(page, "web")
     expect(r.locator("td.t-proj")).to_have_text("shop")
-    expect(r.locator("td.t-pol .badge")).to_have_text(["pinned", "stop 45s", "keep 3"])
+    expect(r.locator("td.t-pol .badge")).to_have_text(["pinned", "depends on", "stop timeout · 45s", "old images · 3"])
     expect(r.locator("td.t-name .badge", has_text="pinned")).to_have_count(0)  # moved out of the name
     pin = r.locator("td.t-pol .badge.pin-badge")
     expect(pin.locator("svg")).to_have_count(1)  # an icon; the word is for screen readers
@@ -304,8 +329,8 @@ def test_project_policy_and_updated_columns(page, up):
     expect(tip).to_have_text("Pinned: scheduled runs only check it")
     page.mouse.move(0, 0)
     expect(tip).to_be_hidden()
-    r.locator("td.t-pol .badge", has_text="stop 45s").focus()  # keyboard users get it too
-    expect(tip).to_contain_text("stop timeout 45s")
+    r.locator("td.t-pol .badge", has_text="stop timeout").focus()  # keyboard users get it too
+    expect(tip).to_have_text("Stop timeout: Docker waits 45s before killing it (updock.stop-timeout label)")
     expect(r.locator("td.t-upd")).to_have_text("3d ago")
     expect(row(page, "db").locator("td.t-pol")).to_have_text("—")
     page.check("#group")  # grouped: the project column is redundant

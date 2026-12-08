@@ -953,6 +953,19 @@ const BADGE_ICONS = {
   ice: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3 10.5l3.4-.9-.9-3.4M21 13.5l-3.4.9.9 3.4M3 13.5l3.4.9-.9 3.4M21 10.5l-3.4-.9.9-3.4"/>',
   flame: '<path d="M12 1.5c.6 3.6 6.5 5.8 6.5 12a6.5 6.5 0 0 1-13 0c0-3.4 2.1-4.9 2.7-7.9 1.6 1.2 2.6 2.9 3 4.7.9-3 .4-6.5.8-8.8z"/><path d="M12 22a2.6 2.6 0 0 1-2.6-2.6c0-1.6 1.4-2.4 1.8-3.9.9.7 1.5 1.6 1.7 2.6.3-.7.4-1.4.4-2 1 .8 1.3 2 1.3 3.3A2.6 2.6 0 0 1 12 22z"/>',
 };
+Object.assign(BADGE_ICONS, {
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  semver: '<path d="M7 17 17 7M9 7h8v8"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 13V9M10 2h4M19 6l-1.5 1.5"/>',
+  layers: '<path d="M12 2l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16.5l9 5 9-5"/>',
+});
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BADGE_ICONS[k]}</svg>`;
 // an instant tooltip for [data-tip] (also on keyboard focus and on tap); one fixed element,
 // so table cells can't clip it
@@ -973,16 +986,27 @@ const iconBadge = (k, cls, word, title, extra = "") =>
 
 // per-container settings, shown in the Policy column (a line of their own on phones)
 function policyBadges(c) {
-  const b = (text, title) => `<span class="badge pinned-badge" ${tip(title)}>${esc(text)}</span>`;
-  const vp = c.version_policy, tr = c.tag_rules || {};
+  const g = (k, word, title, extra) => iconBadge(k, "pinned-badge", word, title, extra);
+  const vp = c.version_policy, tr = c.tag_rules || {}, hl = c.health_labels || {};
+  const deps = [...new Set([...(c.depends_on || []), ...(c.compose_depends || [])])];
+  const health = [hl["health.monitor"] && `health monitor ${hl["health.monitor"]}`,
+                  hl["health.restart-after"] && `restart after ${hl["health.restart-after"]} failed checks`,
+                  hl["health-url"] && `health URL ${hl["health-url"]}`,
+                  hl["health-timeout"] && `health timeout ${hl["health-timeout"]}`].filter(Boolean);
+  const src = (gui, label) => gui ? "set in the UI" : `${label} label`;
   return [c.pinned && iconBadge("pin", "pin-badge", "pinned", "Pinned: scheduled runs only check it"),
-          c.monitor_only && !c.pinned && b("monitor only", "updock.monitor-only: only checked"),
-          c.schedule && b("own schedule", scheduleText(c.schedule)),
+          c.protected && iconBadge("lock", "prot-badge", "protected", "Protected (updock.protected): only checked, never stopped or updated"),
+          c.monitor_only && !c.pinned && g("eye", "monitor only", "Monitor only (updock.monitor-only): only checked"),
+          c.schedule && g("calendar", "own schedule", `Own schedule: ${scheduleText(c.schedule)}`),
           c.skip_cooldown && iconBadge("flame", "flame-badge", "no cooldown", "No cooldown: an admin turned the cooldown off for this container"),
-          vp && vp.source !== "global" && vp.effective && b(`≤ ${vp.effective}`, `Version policy: ${vp.effective} steps applied automatically (${vp.source === "gui" ? "set in the UI" : "updock.allow label"})`),
-          Object.keys(tr).length && b("tag rules", ["include", "exclude", "transform"].filter(k => tr[k]).map(k => `${k} ${tr[k]}`).join(" · ")),
-          c.stop_timeout && b(`stop ${c.stop_timeout.seconds}s`, stopText(c.stop_timeout)),
-          c.keep_images && b(c.keep_images.count ? `keep ${c.keep_images.count}` : "keep all", keepText(c.keep_images)),
+          vp && vp.source !== "global" && vp.effective && g("shield", "version policy", `Version policy: ${vp.effective} steps and smaller are applied automatically (${src(vp.source === "gui", "updock.allow")})`, vp.effective),
+          c.semver && g("semver", "follows tags", `Follows newer version tags up to a ${c.semver} step (updock.semver)`, c.semver),
+          Object.keys(tr).length && g("tag", "tag rules", "Tag rules: " + ["include", "exclude", "transform"].filter(k => tr[k]).map(k => `${k} ${tr[k]}`).join(" · ")),
+          deps.length && g("link", "depends on", `Depends on: ${deps.join(", ")} (updock.depends-on / Compose depends_on)`),
+          (c.hooks || []).length && g("bolt", "hooks", `Lifecycle hooks: ${c.hooks.join(", ")}`),
+          health.length && g("heart", "health settings", `Health settings: ${health.join(" · ")}`),
+          c.stop_timeout && g("timer", "stop timeout", `Stop timeout: Docker waits ${c.stop_timeout.seconds}s before killing it (${src(c.stop_timeout.source === "gui", "updock.stop-timeout")})`, `${c.stop_timeout.seconds}s`),
+          c.keep_images && g("layers", "old images", `Old images: ${keepText(c.keep_images)}`, c.keep_images.count ? String(c.keep_images.count) : "all"),
   ].filter(Boolean).join(" ");
 }
 function rowHtml(c, inGroup) {
@@ -991,7 +1015,6 @@ function rowHtml(c, inGroup) {
     const pol = policyBadges(c);
     const badges = (inCooldown(c) ? " " + iconBadge("ice", "cool-badge", "cooldown", `Cooldown: ${coolText(c)}`,
                       c.cooldown.until ? leftText(c.cooldown.until - Date.now() / 1000) : "") : "") +
-                   (c.protected ? ' <span class="badge prot-badge" title="updock.protected=true: only checked, never stopped or updated">protected</span>' : "") +
                    (c.health && c.health.status === "unhealthy" ? ` <span class="badge unhealthy" title="Health monitor: ${esc(c.health.failures)} failed checks, ${esc(c.health.restarts)} restarts">unhealthy</span>` : "");
     const box = c.eligible ? `<input type="checkbox" class="sel" aria-label="Select ${esc(c.name)}" ${SEL.has(c.name) ? "checked" : ""} onclick="event.stopPropagation();toggleSel(this.closest('tr').dataset.name, this.checked)">` : "";
     return `<tr class="row ${c.state === "running" ? "" : "stopped"} ${open ? "open" : ""} ${inGroup ? "ingrp" : ""}" data-name="${esc(c.name)}" onclick="toggleRow(this.dataset.name)">

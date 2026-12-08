@@ -40,6 +40,8 @@ MONITOR_ONLY_LABEL = "updock.monitor-only"
 REVIVE_LABEL = "updock.revive"
 HEALTH_TIMEOUT_LABEL = "updock.health-timeout"
 HEALTH_URL_LABEL = "updock.health-url"
+HEALTH_MONITOR_LABEL = "updock.health.monitor"  # same names as app/health.py
+HEALTH_RESTART_LABEL = "updock.health.restart-after"
 PROTECTED_LABEL = "updock.protected"
 DEPENDS_LABEL = "updock.depends-on"
 TRUE = {"1", "true", "yes", "on"}
@@ -426,6 +428,7 @@ class Updater:
             row["tag_rules"] = self.tag_rules(name, c.get("Labels")).get("raw")
             row["stop_timeout"] = self.stop_timeout_info(name, c.get("Labels"))
             row["keep_images"] = self.keep_images_info(name, c.get("Labels"))
+            row.update(self._label_settings(name, stub, c.get("Labels") or {}))
             if row.get("update_available") and isinstance(row.get("latest"), dict):
                 row["cooldown"] = self.cooldown_info(name, stub)
                 row["approval"] = self.approval_info(name, stub)
@@ -615,6 +618,19 @@ class Updater:
             self._log(f"stop timeout set to {seconds}s" if text else "stop timeout cleared",
                       logging.WARNING, name, "stop-timeout")
             return self.stop_timeout_info(name, ctr["Config"].get("Labels"))
+
+    def _label_settings(self, name, stub, labels):
+        """Label-only settings the Policy column shows: semver following, Compose
+        depends_on, lifecycle hooks and health overrides."""
+        return {
+            "semver": self.semver_level(name, stub),
+            "compose_depends": sorted(compose_depends(labels)),
+            "hooks": sorted(k[len(HOOK_PREFIX):] for k in labels
+                            if k.startswith(HOOK_PREFIX) and not k.endswith("-timeout")),
+            "health_labels": {k.removeprefix("updock."): labels[k] for k in
+                              (HEALTH_MONITOR_LABEL, HEALTH_RESTART_LABEL, HEALTH_URL_LABEL,
+                               HEALTH_TIMEOUT_LABEL) if labels.get(k)} or None,
+        }
 
     def keep_images_info(self, name, labels):
         """How many of this container's images to keep, {"count", "source"}: set in the UI
