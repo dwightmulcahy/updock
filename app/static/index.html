@@ -196,6 +196,9 @@
   .badge.ico { display:inline-flex; align-items:center; gap:4px; } .badge.ico svg { width:13px; height:13px; flex:none; }
   .badge.flame-badge { background:var(--warn-bg); color:var(--warn); }
   .badge.pin-badge { background:var(--purple-bg); color:var(--purple); }  /* its own color: not a cooldown or a setting */
+  [data-tip] { cursor:help; }
+  #tip { position:fixed; max-width:280px; padding:5px 8px; border-radius:6px; background:var(--text); color:var(--panel);
+         font-size:12px; line-height:1.35; z-index:90; box-shadow:0 4px 14px var(--shadow); pointer-events:none; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   tr.stopped td { opacity:.55; } tr.stopped td:last-child { opacity:1; }
   .bar { height:4px; background:var(--line); border-radius:2px; margin-top:6px; width:120px; overflow:hidden; }
@@ -518,6 +521,7 @@
       <button id="schgo" class="primary" type="submit">Save schedule</button></div>
   </form>
 </dialog>
+<div id="tip" role="tooltip" hidden></div>
 <dialog id="cvdlg" aria-labelledby="cvtitle" style="width:min(1000px,94vw)">
   <b id="cvtitle">Container</b>
   <div class="row" style="justify-content:flex-start;gap:8px;margin:8px 0">
@@ -950,12 +954,26 @@ const BADGE_ICONS = {
   flame: '<path d="M12 1.5c.6 3.6 6.5 5.8 6.5 12a6.5 6.5 0 0 1-13 0c0-3.4 2.1-4.9 2.7-7.9 1.6 1.2 2.6 2.9 3 4.7.9-3 .4-6.5.8-8.8z"/><path d="M12 22a2.6 2.6 0 0 1-2.6-2.6c0-1.6 1.4-2.4 1.8-3.9.9.7 1.5 1.6 1.7 2.6.3-.7.4-1.4.4-2 1 .8 1.3 2 1.3 3.3A2.6 2.6 0 0 1 12 22z"/>',
 };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BADGE_ICONS[k]}</svg>`;
+// an instant tooltip for [data-tip] (also on keyboard focus and on tap); one fixed element,
+// so table cells can't clip it
+function showTip(el) {
+  const t = $("tip"), r = el.getBoundingClientRect();
+  t.textContent = el.dataset.tip; t.hidden = false;
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + "px";
+  t.style.top = (r.bottom + h + 10 > innerHeight ? r.top - h - 6 : r.bottom + 6) + "px";
+}
+const hideTip = () => { $("tip").hidden = true; };
+for (const [ev, on] of [["mouseover", true], ["focusin", true], ["mouseout", false], ["focusout", false]])
+  document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest("[data-tip]"); if (el) on ? showTip(el) : hideTip(); });
+addEventListener("scroll", hideTip, { passive: true, capture: true });
+const tip = text => text ? `data-tip="${esc(text)}" tabindex="0"` : "";
 const iconBadge = (k, cls, word, title, extra = "") =>
-  `<span class="badge ico ${cls}" title="${esc(title)}">${icon(k)}<span class="sr">${esc(word)}${extra ? " · " : ""}</span>${extra ? esc(extra) : ""}</span>`;
+  `<span class="badge ico ${cls}" ${tip(title)}>${icon(k)}<span class="sr">${esc(word)}${extra ? " · " : ""}</span>${extra ? esc(extra) : ""}</span>`;
 
 // per-container settings, shown in the Policy column (a line of their own on phones)
 function policyBadges(c) {
-  const b = (text, title) => `<span class="badge pinned-badge"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
+  const b = (text, title) => `<span class="badge pinned-badge" ${tip(title)}>${esc(text)}</span>`;
   const vp = c.version_policy, tr = c.tag_rules || {};
   return [c.pinned && iconBadge("pin", "pin-badge", "pinned", "Pinned: scheduled runs only check it"),
           c.monitor_only && !c.pinned && b("monitor only", "updock.monitor-only: only checked"),
