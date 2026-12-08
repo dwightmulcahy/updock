@@ -911,6 +911,7 @@ function render() {
       (groups.has("") ? group("") : "");
   } else html = rows.map(c => rowHtml(c, false)).join("");
   $("rows").innerHTML = html || `<tr><td colspan="${NCOLS}" class="empty">${DATA.length ? "No containers match this filter." : "Loading…"}</td></tr>`;
+  if (!$("tip").hidden) tipSoon();  // the badge under the pointer was just replaced
 }
 function toggleGroup(k) {
   const i = view.collapsed.indexOf(k);
@@ -977,9 +978,21 @@ function showTip(el) {
   t.style.top = (r.bottom + h + 10 > innerHeight ? r.top - h - 6 : r.bottom + 6) + "px";
 }
 const hideTip = () => { $("tip").hidden = true; };
-for (const [ev, on] of [["mouseover", true], ["focusin", true], ["mouseout", false], ["focusout", false]])
-  document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest("[data-tip]"); if (el) on ? showTip(el) : hideTip(); });
-addEventListener("scroll", hideTip, { passive: true, capture: true });
+// Driven by where the pointer is, not by mouseover/mouseout: rows are re-rendered while you
+// hover (live updates), which would otherwise drop or strand the tooltip
+let tipPtr = null, tipFocus = null, tipRaf = 0;
+function tipAt() {
+  tipRaf = 0;
+  const under = tipPtr && document.elementFromPoint(tipPtr[0], tipPtr[1]);
+  const el = (under && under.closest("[data-tip]")) || (tipFocus && tipFocus.isConnected ? tipFocus : null);
+  el ? showTip(el) : hideTip();
+}
+const tipSoon = () => { tipRaf = tipRaf || requestAnimationFrame(tipAt); };
+document.addEventListener("mousemove", e => { tipPtr = [e.clientX, e.clientY]; tipSoon(); }, { passive: true });
+document.addEventListener("mouseout", e => { if (!e.relatedTarget) { tipPtr = null; tipSoon(); } });  // left the page
+document.addEventListener("focusin", e => { tipFocus = e.target.closest && e.target.closest("[data-tip]"); tipSoon(); });
+document.addEventListener("focusout", () => { tipFocus = null; tipSoon(); });
+addEventListener("scroll", tipSoon, { passive: true });
 const tip = text => text ? `data-tip="${esc(text)}" tabindex="0"` : "";
 const iconBadge = (k, cls, word, title, extra = "") =>
   `<span class="badge ico ${cls}" ${tip(title)}>${icon(k)}<span class="sr">${esc(word)}${extra ? " · " : ""}</span>${extra ? esc(extra) : ""}</span>`;
