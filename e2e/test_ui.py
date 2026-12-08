@@ -297,7 +297,15 @@ def test_project_policy_and_updated_columns(page, up):
     expect(r.locator("td.t-name .badge", has_text="pinned")).to_have_count(0)  # moved out of the name
     pin = r.locator("td.t-pol .badge.pin-badge")
     expect(pin.locator("svg")).to_have_count(1)  # an icon; the word is for screen readers
-    expect(pin).to_have_attribute("title", "Pinned: scheduled runs only check it")
+    expect(pin).to_have_attribute("data-tip", "Pinned: scheduled runs only check it")
+    tip = page.locator("#tip")
+    expect(tip).to_be_hidden()
+    pin.hover()
+    expect(tip).to_have_text("Pinned: scheduled runs only check it")
+    page.mouse.move(0, 0)
+    expect(tip).to_be_hidden()
+    r.locator("td.t-pol .badge", has_text="stop 45s").focus()  # keyboard users get it too
+    expect(tip).to_contain_text("stop timeout 45s")
     expect(r.locator("td.t-upd")).to_have_text("3d ago")
     expect(row(page, "db").locator("td.t-pol")).to_have_text("—")
     page.check("#group")  # grouped: the project column is redundant
@@ -550,7 +558,7 @@ def test_cooldown_shown_on_row_detail_and_filter(page, up, monkeypatch):
     expect(r.locator(".cool-badge")).to_have_text(re.compile(r"^cooldown · 21h 5\dm left$"))
     expect(r.locator(".cool-badge svg")).to_have_count(1)
     expect(r.locator(".cool-badge")).to_have_attribute(
-        "title", re.compile("applied by the first scheduled run after"))
+        "data-tip", re.compile("applied by the first scheduled run after"))
     r.click()
     expect(page.locator("tr.detail .cool-note")).to_contain_text(
         re.compile(r"in 24h cooldown · applied by the first scheduled run after .*\(21h 5\dm left\)"))
@@ -743,7 +751,7 @@ def test_admin_sets_a_per_container_schedule(page, up, monkeypatch):
     page.click("#schgo")
     expect(page.locator("#schdlg")).to_be_hidden()
     badge = r.locator(".badge", has_text="own schedule")
-    expect(badge).to_have_attribute("title", re.compile(r"cron 0 2 \* \* 0 \(set in the UI\)"))
+    expect(badge).to_have_attribute("data-tip", re.compile(r"cron 0 2 \* \* 0 \(set in the UI\)"))
     assert up.state["web"]["schedule_override"] == "0 2 * * 0"
     r.locator("button.more").click()
     menu_item(page, "Schedule…").click()
