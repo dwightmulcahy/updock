@@ -195,6 +195,7 @@
   .pinned-badge { background:var(--pin-bg); color:var(--sel-text); }
   .badge.ico { display:inline-flex; align-items:center; gap:4px; } .badge.ico svg { width:13px; height:13px; flex:none; }
   .badge.flame-badge { background:var(--warn-bg); color:var(--warn); }
+  .badge.pin-badge { background:var(--purple-bg); color:var(--purple); }  /* its own color: not a cooldown or a setting */
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   tr.stopped td { opacity:.55; } tr.stopped td:last-child { opacity:1; }
   .bar { height:4px; background:var(--line); border-radius:2px; margin-top:6px; width:120px; overflow:hidden; }
@@ -956,7 +957,7 @@ const iconBadge = (k, cls, word, title, extra = "") =>
 function policyBadges(c) {
   const b = (text, title) => `<span class="badge pinned-badge"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
   const vp = c.version_policy, tr = c.tag_rules || {};
-  return [c.pinned && iconBadge("pin", "pinned-badge", "pinned", "Pinned: scheduled runs only check it"),
+  return [c.pinned && iconBadge("pin", "pin-badge", "pinned", "Pinned: scheduled runs only check it"),
           c.monitor_only && !c.pinned && b("monitor only", "updock.monitor-only: only checked"),
           c.schedule && b("own schedule", scheduleText(c.schedule)),
           c.skip_cooldown && iconBadge("flame", "flame-badge", "no cooldown", "No cooldown: an admin turned the cooldown off for this container"),

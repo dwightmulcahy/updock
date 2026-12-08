@@ -295,7 +295,7 @@ def test_project_policy_and_updated_columns(page, up):
     expect(r.locator("td.t-proj")).to_have_text("shop")
     expect(r.locator("td.t-pol .badge")).to_have_text(["pinned", "stop 45s", "keep 3"])
     expect(r.locator("td.t-name .badge", has_text="pinned")).to_have_count(0)  # moved out of the name
-    pin = r.locator("td.t-pol .badge.pinned-badge")
+    pin = r.locator("td.t-pol .badge.pin-badge")
     expect(pin.locator("svg")).to_have_count(1)  # an icon; the word is for screen readers
     expect(pin).to_have_attribute("title", "Pinned: scheduled runs only check it")
     expect(r.locator("td.t-upd")).to_have_text("3d ago")
