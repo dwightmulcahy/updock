@@ -297,6 +297,9 @@ def test_tooltip_on_plain_hover_survives_live_updates(page, up):
     expect(tip).to_be_visible()
     page.mouse.move(box["x"] + 4, box["y"] + 200)
     expect(tip).to_be_hidden()
+    row(page, "web").locator(".pin-badge").click()  # a tap on a badge shows its tip, not the details
+    expect(tip).to_be_visible()
+    expect(page.locator("tr.detail")).to_have_count(0)
     up.pin("web", False)
 
 
