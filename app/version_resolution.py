@@ -1,5 +1,6 @@
 """Resolve floating image labels using verified registry tags and GitHub release ancestry."""
 import re
+import threading
 import time
 from urllib.parse import quote
 
@@ -73,6 +74,7 @@ class VersionResolver:
     def __init__(self, registry, get=github_get, clock=time.monotonic):
         self.registry, self.get, self.clock = registry, get, clock
         self.cache = {}
+        self.lock = threading.Lock()
 
     def resolve(self, info, ref, remote=False):
         if not info or parse(info.get("version")):
@@ -87,7 +89,8 @@ class VersionResolver:
             return {**info, "version": tag, "version_source": "registry-tag"}
         identity = digest or info.get("id")
         key = (repo, identity, revision, source, version)
-        cached = self.cache.get(key) if identity else None
+        with self.lock:
+            cached = self.cache.get(key) if identity else None
         if cached and cached[0] > self.clock():
             return {**info, **cached[1]}
         result = {}
@@ -116,7 +119,8 @@ class VersionResolver:
             except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
                 pass
         if identity:
-            if len(self.cache) >= CACHE_SIZE:
-                self.cache.pop(next(iter(self.cache)))
-            self.cache[key] = (self.clock() + (3600 if result.get("version") else 300), result)
+            with self.lock:
+                if len(self.cache) >= CACHE_SIZE:
+                    self.cache.pop(next(iter(self.cache)))
+                self.cache[key] = (self.clock() + (3600 if result.get("version") else 300), result)
         return {**info, **result}
