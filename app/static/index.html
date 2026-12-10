@@ -665,9 +665,16 @@ const busy = j => j === "pulling" || j === "updating" || j === "checking";
 const mmss = secs => { secs = Math.max(0, Math.floor(secs)); return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`; };
 const safeUrl = u => typeof u === "string" && /^https?:\/\//i.test(u);
 const short = d => d ? d.replace("sha256:", "").slice(0, 12) : "";
+const releaseContext = i => i.successor_release && i.successor_distance === 1
+  ? `1 commit before ${i.successor_release} (not verified)`
+  : i.ancestor_release ? `${i.ancestor_distance} commit${i.ancestor_distance === 1 ? "" : "s"} after ${i.ancestor_release}`
+  : i.successor_release ? `${i.successor_distance} commits before ${i.successor_release}` : "";
 const imgCell = (i, cls = "") => !i ? '<span class="img">—</span>' : `<div class="img ${cls}">
   <div class="v">${esc(i.version || (i.note ? "version not read yet" : "no version label"))}</div>
   <div>${[i.id ? `id <code>${esc(i.id)}</code>` : "", i.digest ? `digest <code>${esc(short(i.digest))}</code>` : ""].filter(Boolean).join(" · ")}</div>
+  ${releaseContext(i) ? `<div class="unk">${esc(releaseContext(i))}</div>` : ""}
+  ${i.upstream_release ? `<div>Upstream release ${esc(i.upstream_release)}</div>` : ""}
+  ${i.version_source ? `<div>Version verified by ${esc(i.version_source.replaceAll("-", " "))}</div>` : ""}
   ${i.revision ? `<div>rev <code>${esc(i.revision)}</code></div>` : ""}
   ${i.created ? `<div>built ${esc(new Date(i.created).toLocaleDateString())}</div>` : ""}
   ${safeUrl(i.changelog) ? `<div><a class="notes" href="${esc(i.changelog)}" target="_blank" rel="noopener noreferrer">release notes ↗</a></div>` : ""}</div>`;
@@ -770,6 +777,8 @@ const saveView = () => { try { localStorage.setItem(UI_KEY, JSON.stringify(view)
 function tagOf(ref) { const m = /:([^/@]+)$/.exec(ref || ""); return m ? m[1] : ""; }
 function verText(info, ref) {
   if (!info) return null;
+  if (info.successor_release && info.successor_distance === 1 && !info.version_source)
+    return `<span class="unk" title="${esc(releaseContext(info))}">≈ ${esc(info.successor_release)}</span>`;
   if (info.version) return esc(info.version);
   const tag = tagOf(ref);
   if (tag && tag !== "latest") return esc(tag);
