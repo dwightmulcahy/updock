@@ -3,7 +3,7 @@
 # Stage 1: everything is installed and trimmed here, then copied out as one layer, so
 # files deleted below really leave the image (in a single-stage build they would still
 # sit in the layers underneath).
-FROM python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS build
+FROM python:3.15.2-alpine@sha256:5958ff510401d845cd39ae2c4a56503425026b4a9b344d86df5454918adbee79 AS build
 # Fixes released after the pinned base image. The final image is one copied layer, so
 # upgraded files don't pile up on top of the originals.
 # The floors make sure the fixes Trivy expects are really there (and change this line, so a
