@@ -162,3 +162,13 @@ def test_gui_policy_discovers_newer_major_tag(sfake):
     u.check_only("web")
     assert u.state["web"]["job"] == "approval"
     assert u.state["web"]["target_ref"] == "test/app:2.0.0"
+
+
+def test_nearby_release_does_not_bypass_patch_approval(aup, fake):
+    u = aup(new="main", allow="patch")
+    u._versions.get = lambda *args, **kwargs: []
+    fake.images[OLD_IMG]["Config"]["Labels"]["org.opencontainers.image.version"] = "main"
+    u._resolve_current(fake.ctrs["web"], "test/app:latest")
+    u.state["web"]["latest"] = {"version": "main", "successor_release": "v3.34.0",
+                                 "successor_distance": 1, "digest": "sha256:remote"}
+    assert u.approval_info("web", fake.ctrs["web"])["level"] == "unknown"

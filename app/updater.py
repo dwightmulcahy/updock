@@ -22,6 +22,7 @@ from .semver import LEVELS, SEMVER_LABEL, exceeds, jump
 from .semver import best as semver_best
 from .semver import parse as semver_parse
 from .units import format_size
+from .version_resolution import VersionResolver
 
 ENABLE_LABEL = "updock.enable"
 COOLDOWN_LABEL = "updock.cooldown"
@@ -279,6 +280,7 @@ class Updater:
         self.logbuf = logbuf
         self.self_id = os.getenv("HOSTNAME", "")
         self._img_cache = {}
+        self._versions = VersionResolver(registry)
         self.health_timeout = health_timeout
         self.startup_grace = startup_grace
         self.sleep, self.clock = sleep, clock
@@ -345,6 +347,14 @@ class Updater:
             except Exception:
                 return None
         return self._img_cache[iid]
+
+    def _resolve_current(self, ctr, ref):
+        iid = ctr["Image"]
+        try:
+            info = image_info(self.d.image(iid))
+        except Exception:
+            return
+        self._img_cache[iid] = self._versions.resolve(info, ref)
 
     def exclusion(self, c):
         """Why Updock leaves this container alone, or None if it may manage it."""
@@ -450,6 +460,7 @@ class Updater:
         wait = self._backoff_left(host)
         if wait:
             raise RateLimited(host, wait, waiting=True)  # don't touch the registry at all
+        self._resolve_current(ctr, ref)
         level = self.semver_level(name, ctr)
         parsed = semver_parse(split_ref(ref)[1])
         if self.state[name].get("version_policy_override") and parsed and len(parsed[1]) == 3:
@@ -838,6 +849,7 @@ class Updater:
         except Exception as e:
             latest = {"id": None, "digest": None, "tags": [], "version": None,
                       "revision": None, "created": None, "note": f"details unavailable: {e}"}
+        latest = self._versions.resolve(latest, target, remote=True)
         latest["tag"] = newer
         self._unpulled.add(name)
         self._log(f"newer {level} version: {tag} -> {newer}", container=name, event="check")
@@ -881,7 +893,7 @@ class Updater:
         new = self.d.image(ref)
         self._log(f"pulled {ref} in {time.monotonic() - t0:.1f}s -> {new['Id'][7:19]}",
                   logging.DEBUG, name, "pull")
-        self._img_cache[new["Id"]] = latest = image_info(new)
+        self._img_cache[new["Id"]] = latest = self._versions.resolve(image_info(new), ref)
         self._unpulled.discard(name)
         avail = new["Id"] != ctr["Image"]
         self._set(name, job="update-available" if avail else "up-to-date", latest=latest,
@@ -952,6 +964,9 @@ class Updater:
                 latest = image_info(local)
                 self._log(f"registry digest {remote[7:19]} differs, but it is the image already "
                           "running", logging.DEBUG, name, "check")
+        latest = self._versions.resolve(latest, ref, remote=avail)
+        if not avail:
+            self._img_cache[ctr["Image"]] = latest
         self._log(f"registry digest {remote[7:19]} {'differs' if avail else 'matches'}",
                   logging.DEBUG, name, "check")
         self._set(name, job="update-available" if avail else "up-to-date", latest=latest,
@@ -1380,7 +1395,10 @@ class Updater:
 
     @staticmethod
     def changelog(info, template=None):
-        return changelog_url(info.get("source"), info.get("version"), template)
+        version = info.get("version")
+        if not semver_parse(version) and not template:
+            version = info.get("ancestor_release")
+        return changelog_url(info.get("source"), version, template)
 
     def recheck_auth(self, key):
         """Re-check containers that failed with 'auth required' for registry `key`."""
@@ -1418,7 +1436,7 @@ class Updater:
         except Exception:
             platform = None
         ref = f"{base_repo(ctr['Config']['Image'])}:{tag}"
-        info = {"ref": ref, **self.registry.remote_info(ref, platform)}
+        info = {"ref": ref, **self._versions.resolve(self.registry.remote_info(ref, platform), ref, remote=True)}
         info["changelog"] = self.changelog(info, (ctr["Config"].get("Labels") or {}).get(TEMPLATE_LABEL))
         return info
 
