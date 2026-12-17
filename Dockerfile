@@ -10,7 +10,7 @@ FROM python:3.15.2-alpine@sha256:5958ff510401d845cd39ae2c4a56503425026b4a9b344d8
 # cached layer from before they were released can't be reused): raise them when a scan
 # reports a fixed version.
 RUN apk upgrade --no-cache && \
-    apk add --no-cache --upgrade "busybox>=1.37.0-r32" "libcrypto3>=3.5.10-r0" "libssl3>=3.5.10-r0" "sqlite-libs>=3.54.1-r1" && \
+    apk add --no-cache --upgrade "busybox>=1.37.0-r32" "libcrypto3>=3.5.10-r0" "libssl3>=3.5.10-r0" && \
     rm -rf /var/cache/apk/*
 COPY requirements.txt /tmp/
 # Exact versions with hashes: reproducible builds, tampered packages are rejected.
@@ -24,6 +24,9 @@ RUN pip install --no-cache-dir --no-compile --require-hashes --no-deps -r /tmp/r
     rm -rf "$lib/ensurepip" "$lib/idlelib" "$lib/pydoc_data" "$lib/sqlite3" \
            "$lib"/lib-dynload/_sqlite3* "$lib/tkinter" "$lib/turtledemo" "$lib/turtle.py" \
            /usr/local/bin/idle* /usr/local/bin/pydoc* /usr/local/bin/pip* && \
+    # Drop the base image's native dependency along with the unused _sqlite3 module.
+    apk del --no-network so:libsqlite3.so.0 sqlite-libs && \
+    ! apk info -e sqlite-libs && \
     find "$lib/site-packages" -depth -type d \( -name tests -o -name test \) -exec rm -rf {} + && \
     rm -rf /tmp/* /root/.cache /var/cache/apk/* && \
     # state and log history (mount a volume here)
