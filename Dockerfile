@@ -24,6 +24,12 @@ RUN pip install --no-cache-dir --no-compile --require-hashes --no-deps -r /tmp/r
     rm -rf "$lib/ensurepip" "$lib/idlelib" "$lib/pydoc_data" "$lib/sqlite3" \
            "$lib"/lib-dynload/_sqlite3* "$lib/tkinter" "$lib/turtledemo" "$lib/turtle.py" \
            /usr/local/bin/idle* /usr/local/bin/pydoc* /usr/local/bin/pip* && \
+    # Drop the base image's native dependency along with the unused _sqlite3 module.
+    deps="$(apk info --depends .python-rundeps | sed '1d; /^so:libsqlite3\.so/d; /^sqlite-libs/d')" && \
+    test -n "$deps" && \
+    apk add --no-network --virtual .updock-rundeps $deps && \
+    apk del --no-network .python-rundeps && \
+    ! apk info -e sqlite-libs && \
     find "$lib/site-packages" -depth -type d \( -name tests -o -name test \) -exec rm -rf {} + && \
     rm -rf /tmp/* /root/.cache /var/cache/apk/* && \
     # state and log history (mount a volume here)
