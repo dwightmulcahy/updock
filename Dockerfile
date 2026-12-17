@@ -10,7 +10,7 @@ FROM python:3.15.2-alpine@sha256:5958ff510401d845cd39ae2c4a56503425026b4a9b344d8
 # cached layer from before they were released can't be reused): raise them when a scan
 # reports a fixed version.
 RUN apk upgrade --no-cache && \
-    apk add --no-cache --upgrade "busybox>=1.37.0-r32" "libcrypto3>=3.5.10-r0" "libssl3>=3.5.10-r0" && \
+    apk add --no-cache --upgrade "busybox>=1.37.0-r32" "libcrypto3>=3.5.10-r0" "libssl3>=3.5.10-r0" "sqlite-libs>=3.54.1-r1" && \
     rm -rf /var/cache/apk/*
 COPY requirements.txt /tmp/
 # Exact versions with hashes: reproducible builds, tampered packages are rejected.
