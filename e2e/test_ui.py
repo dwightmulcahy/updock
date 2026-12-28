@@ -285,6 +285,23 @@ def test_status_icon_and_check_after_update(page, up):
     expect(row(page, "web").locator(".ver .same")).to_be_visible()
 
 
+def test_pinned_update_is_shown_but_not_offered(page, up):
+    up.state["web"].update(job="update-available", update_available=True, latest={"version": "2.0"})
+    up.pin("web", True)
+    page.reload()
+    r = row(page, "web")
+    expect(r.locator(".sicon.held")).to_have_count(1)  # an update, held back
+    expect(r.locator(".sicon")).to_have_attribute("title", re.compile("pinned, so Updock doesn't apply it"))
+    expect(r.locator("td.t-act .actions > button").first).to_have_text("Check")
+    expect(page.locator("#chips button", has_text="Updates")).to_contain_text("0")
+    page.click("#chips button:has-text('Updates')")
+    expect(row(page, "web")).to_have_count(0)
+    page.click("#chips button:has-text('All')")
+    up.pin("web", False)
+    page.reload()
+    expect(row(page, "web").locator("td.t-act .actions > button").first).to_have_text("Update")
+
+
 def test_tooltip_on_plain_hover_survives_live_updates(page, up):
     up.pin("web", True)
     page.set_viewport_size({"width": 1600, "height": 700})

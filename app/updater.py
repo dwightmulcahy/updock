@@ -1275,8 +1275,11 @@ class Updater:
 
     def _run_result(self, name, c):
         """How a run counts this container: its job, except that a check which found an
-        update still in its cooldown counts as "cooldown" (as the row shows it)."""
+        update counts as "held" when the container is pinned or monitor-only, and as
+        "cooldown" while the update is still in its cooldown (as the row shows it)."""
         job = self.state.get(name, {}).get("job") or "unknown"
+        if job == "update-available" and self.monitor_only(name, c.get("Labels")):
+            return "held"  # pinned / monitor-only: shown, but not an update to apply
         if job == "update-available" and self.cooldown_info(name, {"Config": {"Labels": c.get("Labels")}}):
             return "cooldown"
         return job
