@@ -2746,6 +2746,14 @@ def test_check_run_counts_cooldown_updates_as_cooldown(cup, fake, age, expected)
     assert u.state["web"]["job"] == "update-available"  # the row keeps its job; the run counts it
 
 
+def test_check_run_counts_pinned_updates_as_held(cup, fake):
+    u = cup(_iso(30 * 86400))  # old enough: no cooldown
+    u.pin("web", True)
+    u.run_all(update=False)
+    assert dict(u.last_run["results"]) == {"held": 1}
+    assert u.state["web"]["job"] == "update-available"
+
+
 def test_list_reports_label_settings(fake, monkeypatch):
     monkeypatch.setenv("HOSTNAME", "selfhost")
     ctr = make_ctr()

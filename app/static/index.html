@@ -70,6 +70,7 @@
   .sicon.ok { background:var(--ok-bg); color:var(--ok); } .sicon.up { background:var(--warn-bg); color:var(--warn); }
   .sicon.bad { background:var(--err-bg); color:var(--err); } .sicon.roll { background:var(--roll-bg); color:var(--warn); }
   .sicon.cool { background:var(--cool-bg); color:var(--cool); }
+  .sicon.held { background:var(--purple-bg); color:var(--purple); }  /* an update Updock holds back: pinned */
   .gmeta .g-cool { color:var(--cool); }
   .badge.cool-badge { background:var(--cool-bg); color:var(--cool); } .cool-note { color:var(--cool); } .sicon.purple { background:var(--purple-bg); color:var(--purple); }
   .sicon.flag { background:var(--warn); color:#fff; }
@@ -748,9 +749,12 @@ const FILTERS = {
 // ---- cooldown: a newer image that waits until it's old enough ----
 let AUTO = true;  // scheduled runs apply updates (false: they only check)
 let CLEANUP = true;  // UPDOCK_CLEANUP: remove the replaced image after an update
-function inCooldown(c) { return !!(c.update_available && c.eligible && c.cooldown); }
+// pinned / monitor-only: an update is shown (version column, status icon) but never offered:
+// no Update button, not under Updates or Cooldown
+const held = c => !!(c.pinned || c.monitor_only);
+function inCooldown(c) { return !!(c.update_available && c.eligible && c.cooldown && !held(c)); }
 // an update you can apply now (Updates chip, group counts); cooldown ones have their own chip
-function canUpdate(c) { return !!(c.update_available && c.eligible && !c.cooldown); }
+function canUpdate(c) { return !!(c.update_available && c.eligible && !c.cooldown && !held(c)); }
 function leftText(sec) {
   if (sec <= 60) return "any minute now";
   const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
@@ -814,13 +818,15 @@ const ICONS = { "up-to-date": ["ok", "✓"], updated: ["ok", "✓"], "update-ava
   error: ["bad", "!"], "auth-required": ["bad", "🔒"], unverified: ["bad", "!"], "rolled-back": ["roll", "↺"],
   cooldown: ["cool", "◷"], skipped: ["cool", "◷"], "rate-limited": ["cool", "◷"], approval: ["flag", "⚑"],
   deployed: ["purple", "⇄"], reverted: ["purple", "↺"], "pinned-digest": ["", "#"], queued: ["", "…"],
-  excluded: ["", "⊘"], unchecked: ["", "○"] };
+  excluded: ["", "⊘"], unchecked: ["", "○"], held: ["held", "↑"] };
 function statusIcon(c, st) {
   const label = st.badge;
   if (busy(c.job)) return `<span class="sicon busy" title="${esc(label)}"><span class="spin"></span></span><span class="vh">${esc(label)}</span>`;
-  const key = c.queued ? "queued" : !c.eligible ? "excluded" : c.update_available && c.approval ? "approval" : c.update_available && c.cooldown ? "cooldown" : (c.job || "unchecked");
+  const key = c.queued ? "queued" : !c.eligible ? "excluded" : c.update_available && held(c) ? "held"
+    : c.update_available && c.approval ? "approval" : c.update_available && c.cooldown ? "cooldown" : (c.job || "unchecked");
   const [cls, glyph] = ICONS[key] || ["", "•"];
-  const tip = c.update_available && c.approval ? `${c.approval.level} update ${c.approval.from} → ${c.approval.to} · needs approval` : c.update_available && c.cooldown ? `update available · in cooldown${c.cooldown.until ? ` until ${new Date(c.cooldown.until * 1000).toLocaleString([], {dateStyle: "short", timeStyle: "short"})}` : ""}` : label;
+  const tip = c.update_available && held(c) ? `update available · ${c.pinned ? "pinned" : "monitor only"}, so Updock doesn't apply it (unpin it, or use ⋯ → Update now)`
+    : c.update_available && c.approval ? `${c.approval.level} update ${c.approval.from} → ${c.approval.to} · needs approval` : c.update_available && c.cooldown ? `update available · in cooldown${c.cooldown.until ? ` until ${new Date(c.cooldown.until * 1000).toLocaleString([], {dateStyle: "short", timeStyle: "short"})}` : ""}` : label;
   return `<span class="sicon ${cls}" title="${esc(tip)}" aria-hidden="true">${glyph}</span><span class="vh">${esc(label)}</span>`;
 }
 const STEPS = [["pull", "Pull"], ["stop", "Stop"], ["start", "Start"], ["health", "Health check"], ["cleanup", "Clean up"]];
@@ -840,7 +846,7 @@ function primaryAction(c) {
   if (busy(c.job)) return `<button disabled>${esc((c.job || "").replace("-", " "))}…</button>`;
   if (c.queued) return `<button disabled>queued</button>`;
   if (!c.eligible) return "";
-  if (c.protected) return `<button onclick="event.stopPropagation();post('/api/containers/${n}/check')">Check</button>`;
+  if (c.protected || held(c)) return `<button onclick="event.stopPropagation();post('/api/containers/${n}/check')">Check</button>`;
   if (c.job === "auth-required") return `<button class="primary" onclick="event.stopPropagation();openLogins('${esc(c.auth_host || "")}')">Add login</button>`;
   if (c.update_available && c.approval) return `<button class="primary" title="${esc(c.approval.message)}" onclick="event.stopPropagation();openApproval(this.closest('tr').dataset.name)">Approve…</button>`;
   if (c.update_available && c.cooldown) return `<button title="${esc(c.cooldown.message)}" onclick="event.stopPropagation();openCooldown(this.closest('tr').dataset.name)">Update…</button>`;
@@ -1195,7 +1201,7 @@ function headerMenu(ev) {
 let RUN = null, LAST = null, hideDone = 0, optimistic = null, GATE = "confirm", ALLOW_DELETE = false;
 const RESULT_WORDS = { "update-available": "update available", "up-to-date": "up to date", "updated": "updated",
   "rolled-back": "rolled back", "error": "failed", "auth-required": "need a login", "rate-limited": "rate limited",
-  "cooldown": "in cooldown", "skipped": "skipped", "pinned-digest": "pinned by digest", "reverted": "rolled back manually", "unverified": "signature check failed", "approval": "needs approval" };
+  "cooldown": "in cooldown", "held": "pinned with an update", "skipped": "skipped", "pinned-digest": "pinned by digest", "reverted": "rolled back manually", "unverified": "signature check failed", "approval": "needs approval" };
 function renderRun() {
   const bar = $("runbar"), active = RUN || optimistic;
   $("btn-check-all").disabled = $("btn-update-all").disabled = !!active;
