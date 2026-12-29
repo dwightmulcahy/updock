@@ -1750,6 +1750,8 @@ async function loadAbout() {
     ["Email", n.email ? `to ${(n.to || []).join(", ")} via ${n.server}` : "off"],
     ["Notification URLs", (n.channels || []).length ? n.channels.map(c => c.target + (c.events ? ` (${c.events.join(", ")})` : "")).join(", ") : "none"],
     n.invalid && ["Ignored URLs", `${n.invalid} (see the log)`],
+    ["Home Assistant", a.home_assistant ? `${a.home_assistant.connected ? "connected to" : "not connected to"} ${a.home_assistant.broker}` +
+      (a.home_assistant.error ? ` (${a.home_assistant.error})` : "") + ` · ${a.home_assistant.entities} entities · install ${a.home_assistant.install ? "allowed" : "off"}` : "off"],
   ]);
 }
 

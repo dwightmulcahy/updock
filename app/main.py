@@ -33,6 +33,7 @@ from .config import clean_env, load_env, warn_unknown
 from .docker_api import Docker, DockerError, normalize_registry
 from .events import EventHub
 from .health import HealthMonitor
+from .homeassistant import HomeAssistant
 from .logins import RegistryLogins, display_host
 from .notify import Notifier
 from .registry import Registry, RegistryAuthError
@@ -182,6 +183,7 @@ HEALTH = HealthMonitor(
 SELF = SelfUpdater(up.d, up, NOTIFIER, data_dir=STORE.dir if STORE else None, version=VERSION,
                    allowed=env_bool("UPDOCK_ALLOW_SELF_UPDATE", False))
 WATCHER = StartWatcher(up, env_bool("UPDOCK_CHECK_ON_START", True))
+HASS = HomeAssistant.from_env(ENV, up, version=VERSION)  # None unless UPDOCK_MQTT_URL
 PUBLIC_API = env_bool("UPDOCK_PUBLIC_API", False)
 ALLOWED_ORIGINS = {o.strip().rstrip("/") for o in os.getenv("UPDOCK_ALLOWED_ORIGINS", "").split(",")
                    if o.strip()}
@@ -196,7 +198,13 @@ SECURITY_HEADERS = {
         "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
         "form-action 'self'"),
 }
-up.on_change = lambda name, st: HUB.publish("state", {"name": name, **st})
+def _changed(name, st):
+    HUB.publish("state", {"name": name, **st})
+    if HASS:
+        HASS.poke()
+
+
+up.on_change = _changed
 up.on_run = lambda run: HUB.publish("run", {"run": run, "last_run": up.last_run})
 TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 next_run = {"t": None}
@@ -322,6 +330,8 @@ async def lifespan(_):
         SELF.report_in_background(up.health_timeout + 120)
     if SELF.container() is not None:
         threading.Thread(target=check_self, args=(SELF_CHECK_DELAY,), daemon=True).start()
+    if HASS:
+        HASS.start()
     STARTED["done"] = True
     yield
 
@@ -1018,7 +1028,8 @@ def about(request):
             "insecure_registries": sorted(getattr(up.registry, "insecure", ()) or ()),
             "health_monitor": HEALTH.interval or None, "self_update": SELF.allowed,
             "public_api": PUBLIC_API},
-        "notify": NOTIFIER.describe(), "auth": auth_mode(), "api_token": bool(API_TOKEN),
+        "notify": NOTIFIER.describe(), "home_assistant": HASS.status() if HASS else None,
+        "auth": auth_mode(), "api_token": bool(API_TOKEN),
         "data_dir": STORE.dir if STORE else None, "registry_logins": len(LOGINS.list()),
     }
 
