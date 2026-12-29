@@ -50,6 +50,8 @@ Values are trimmed (trailing spaces or a Windows line ending in an env file are 
 | `UPDOCK_LOG_FORMAT` | `text` | `json` for one JSON object per line on stdout |
 | `UPDOCK_LOG_BUFFER` | `2000` | Entries kept for the UI |
 
+Notification settings are in [Notifications](notifications.md); the `UPDOCK_MQTT_*` settings for Home Assistant are in [Home Assistant](home-assistant.md).
+
 ## Choosing containers
 
 - Exclude one container: label `updock.enable=false`; or opt in instead with `UPDOCK_LABEL_ENABLE=true` + `updock.enable=true`.

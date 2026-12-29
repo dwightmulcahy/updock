@@ -27,7 +27,8 @@ Self-hosted auto-updater for Docker containers, with a web UI to check, update o
 - **Lifecycle hooks, health monitor and self-update** ([how it works](docs/how-it-works.md)).
 - **Notifications** by email, ntfy, Gotify, Discord, Slack, Mattermost, Telegram, Pushover, Matrix,
   webhooks or any Apprise service, with your own message templates; Prometheus metrics and a dashboard summary API
-  ([notifications](docs/notifications.md), [API](docs/api.md)).
+  ([notifications](docs/notifications.md), [API](docs/api.md)); Home Assistant update entities over
+  MQTT ([Home Assistant](docs/home-assistant.md)).
 - **Hardened**: read-only root filesystem, socket-proxy support, file-based secrets, cosign signature checks
   ([security](docs/security.md)).
 
@@ -75,6 +76,7 @@ What Updock does, next to [Watchtower](https://github.com/containrrr/watchtower)
 | Many notification channels + Apprise | ✅ | ✅ | ✅ | ✅ |
 | Custom notification templates | ✅ | ✅ | ✅ | ? |
 | Prometheus metrics | ✅ | ✅ | ✅ | ? |
+| Home Assistant update entities (MQTT discovery) | ✅ | — | ✅ | — |
 
 Spotted a mistake? Open an issue.
 
@@ -112,6 +114,7 @@ For a [socket proxy](docs/socket-proxy.md) in front of the Docker socket, see [s
 | [The UI](docs/ui.md) | Containers table, tabs, logs |
 | [API and monitoring](docs/api.md) | Endpoints, API token, SSE, Prometheus, dashboard summary |
 | [Notifications](docs/notifications.md) | Email, ntfy, Gotify, Discord, Slack, Telegram, Pushover, Matrix, webhooks, Apprise API |
+| [Home Assistant](docs/home-assistant.md) | Every container as an update entity over MQTT discovery, with optional Install |
 | [Security](docs/security.md) | Socket proxy, browser protection, secrets, reverse-proxy sign-in, cosign |
 | [Socket proxy guide](docs/socket-proxy.md) | Step-by-step setup and troubleshooting |
 | [Development](docs/development.md) | Tests, dependency locks, releasing |

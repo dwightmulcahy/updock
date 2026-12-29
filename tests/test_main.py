@@ -47,6 +47,20 @@ def client(up):
         yield c
 
 
+def test_home_assistant_wiring(up, monkeypatch):
+    calls = []
+    fake = type("H", (), {"start": lambda s: calls.append("start"), "poke": lambda s: calls.append("poke"),
+                          "status": lambda s: {"connected": True}})()
+    monkeypatch.setattr(main, "HASS", fake)
+    with TestClient(main.app) as c:  # the lifespan starts it
+        assert c.get("/health").status_code == 200
+    main._changed("web", {"job": "checking"})
+    assert calls == ["start", "poke"]
+    monkeypatch.setattr(main, "HASS", None)
+    main._changed("web", {"job": "checking"})  # no Home Assistant: nothing to poke
+    assert calls == ["start", "poke"]
+
+
 def test_index(client):
     r = client.get("/")
     assert r.status_code == 200 and "Updock" in r.text
@@ -735,6 +749,10 @@ def test_about(client, up, monkeypatch):
     assert a["docker_host"] == "tcp://socket-proxy:2375"  # credentials never shown
     assert a["auth"] == "password" and a["settings"]["health_timeout"] == 120
     assert a["settings"]["allow"] == "minor" and a["settings"]["check_on_start"] is None
+    assert a["home_assistant"] is None
+    monkeypatch.setattr(main, "HASS", MagicMock(status=lambda: {"connected": True}))
+    assert client.get("/api/about", headers=_auth("admin", "x")).json()["home_assistant"] == {"connected": True}
+    monkeypatch.setattr(main, "HASS", None)
     monkeypatch.setattr(main, "WATCHER", MagicMock(enabled=True, mode="poll"))
     a = client.get("/api/about", headers=_auth("admin", "x")).json()
     assert a["settings"]["check_on_start"] == "poll"

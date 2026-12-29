@@ -92,6 +92,13 @@ SETTINGS = (
      'Chat / push message template, e.g. {{lines}}\\n{{link}}; \\n is a new line (not used for email)'),
     ('UPDOCK_NOTIFY_LINE', 'Email', 'text', '',
      'Template for each event line, e.g. {{container}} {{what}} {{from}} → {{to}} (not used for email)'),
+    ('UPDOCK_MQTT_TOPIC', 'Home Assistant', 'text', 'updock',
+     'Base MQTT topic for state and commands (the broker URL is the secret UPDOCK_MQTT_URL)'),
+    ('UPDOCK_MQTT_DISCOVERY_PREFIX', 'Home Assistant', 'text', 'homeassistant',
+     "Home Assistant's MQTT discovery prefix"),
+    ('UPDOCK_MQTT_INSTALL', 'Home Assistant', 'bool', 'false',
+     "Allow Home Assistant's Install button (scheduled-run rules apply); "
+     "never for pinned, monitor-only or protected containers"),
     ('UPDOCK_INSTANCE', 'Email', 'text', 'host name',
      'Name shown in email subjects and notification titles (handy with several hosts)'),
     ('UPDOCK_URL', 'Email', 'text', '',
