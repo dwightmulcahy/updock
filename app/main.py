@@ -8,6 +8,7 @@ import platform
 import random
 import re
 import secrets
+import sys
 import threading
 import time
 from collections import defaultdict, deque
@@ -225,13 +226,13 @@ def next_due(now_ts):
     return now_ts + INTERVAL + jitter
 
 
-def scheduled_run():
+def scheduled_run(skip_own_schedule=True):
     update = AUTO_UPDATE
     if update and WINDOW and not WINDOW.contains(datetime.now(TZ)):
         logging.getLogger("updock").info(
             "outside maintenance window %s: checking only", WINDOW, extra={"event": "run"})
         update = False
-    up.run_all(update, skip_own_schedule=True)
+    up.run_all(update, skip_own_schedule=skip_own_schedule)
 
 
 def own_schedule_tick(now_ts):
@@ -286,6 +287,34 @@ def _safe_run():
 
 
 SELF_CHECK_DELAY = 30  # after start: let Docker and the network settle first
+
+
+# a run result that makes UPDOCK_RUN_ONCE exit non-zero
+RUN_ONCE_FAILED = ("error", "rolled-back", "reverted", "auth-required", "rate-limited")
+
+
+def run_once(out=None):
+    """UPDOCK_RUN_ONCE: one run over every container (their own schedules included), the
+    notifications sent, then one JSON summary line on stdout. Returns the exit code: 0, or
+    1 if the run or any container failed."""
+    NOTIFIER.threaded = False  # send before the process exits
+    error = None
+    try:
+        scheduled_run(skip_own_schedule=False)
+        if PRUNE:
+            up.prune_unused()
+    except Exception as e:
+        error = str(e)
+        logging.getLogger("updock").exception("run failed: %s", e, extra={"event": "run"})
+    last = up.last_run or {}
+    results = last.get("results") or {}
+    failed = sum(results.get(k, 0) for k in RUN_ONCE_FAILED)
+    ok = error is None and not failed
+    print(json.dumps({"event": "run-once", "ok": ok, "update": AUTO_UPDATE,
+                      "duration": round(last.get("duration") or 0, 1),
+                      "containers": last.get("total", 0), "results": results,
+                      "failed": failed, "error": error}, sort_keys=True), file=out or sys.stdout, flush=True)
+    return 0 if ok else 1
 
 
 def check_self(delay=0):
