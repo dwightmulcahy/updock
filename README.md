@@ -116,6 +116,7 @@ For a [socket proxy](docs/socket-proxy.md) in front of the Docker socket, see [s
 | [Notifications](docs/notifications.md) | Email, ntfy, Gotify, Discord, Slack, Telegram, Pushover, Matrix, webhooks, Apprise API |
 | [Home Assistant](docs/home-assistant.md) | Every container as an update entity over MQTT discovery, with optional Install |
 | [Remote Docker host](docs/remote-host.md) | Manage a daemon on another machine over TLS (`DOCKER_HOST`, `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH`) |
+| [Switching from Watchtower](docs/watchtower.md) | Watchtower's labels and `WATCHTOWER_*` settings are read as Updock's |
 | [Security](docs/security.md) | Socket proxy, browser protection, secrets, reverse-proxy sign-in, cosign |
 | [Socket proxy guide](docs/socket-proxy.md) | Step-by-step setup and troubleshooting |
 | [Development](docs/development.md) | Tests, dependency locks, releasing |

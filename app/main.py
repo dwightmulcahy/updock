@@ -26,7 +26,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from . import docker_api, envfile
+from . import docker_api, envfile, watchtower
 from . import events as eventsmod
 from . import logs as logmod
 from . import metrics as metricsmod
@@ -48,11 +48,15 @@ from .watcher import StartWatcher
 # Settings saved from the Settings tab take effect at the next start (see envfile.py)
 ENV_FILE = os.getenv("UPDOCK_ENV_FILE", "").strip()
 SETTINGS_APPLIED = envfile.apply(ENV_FILE, os.getenv("UPDOCK_DATA_DIR", "/data"))
+WATCHTOWER_SETTINGS = watchtower.apply_env(os.environ)  # WATCHTOWER_* -> unset UPDOCK_*
 UNKNOWN_SETTINGS = clean_env()  # before anything reads UPDOCK_*
 LOGBUF = logmod.setup(os.getenv("UPDOCK_LOG_LEVEL", "INFO"), os.getenv("UPDOCK_LOG_FORMAT", "text"),
                       int(os.getenv("UPDOCK_LOG_BUFFER", "2000")))
 
 warn_unknown(UNKNOWN_SETTINGS)
+for _wt, _ud, _v in WATCHTOWER_SETTINGS:
+    logging.getLogger("updock").info("Watchtower setting %s used as %s=%s", _wt, _ud, _v,
+                                     extra={"event": "config"})
 envfile.announce(SETTINGS_APPLIED, ENV_FILE)
 
 env_bool = lambda k, d: os.getenv(k, str(d)).lower() in ("1", "true", "yes")
@@ -328,6 +332,21 @@ def run_once(out=None):
     return 0 if ok else 1
 
 
+def announce_watchtower_labels():
+    """Log once at startup which Watchtower labels are read as Updock's."""
+    if getattr(up.d, "compat", False) is not True:
+        return
+    try:
+        seen = watchtower.used_labels(up.d.containers(all=True))
+    except Exception:
+        return
+    for wt, n in sorted(seen.items()):
+        target = watchtower.LABELS.get(wt) or watchtower.TIMEOUTS[wt]
+        logging.getLogger("updock").info(
+            "Watchtower label %s on %d container%s read as %s", wt, n, "" if n == 1 else "s",
+            target, extra={"event": "config"})
+
+
 def check_self(delay=0):
     """Is a newer Updock out? Checked after every scheduled run and once after start, so
     the header can say so; never updates Updock (that's self-update or docker compose)."""
@@ -380,6 +399,7 @@ async def lifespan(_):
         threading.Thread(target=check_self, args=(SELF_CHECK_DELAY,), daemon=True).start()
     if HASS:
         HASS.start()
+    announce_watchtower_labels()
     STARTED["done"] = True
     yield
 
@@ -1067,6 +1087,8 @@ def about(request):
         "schedule": schedule_info(), "auto_update": AUTO_UPDATE,
         "settings": {
             "cleanup": up.cleanup, "digest_check": up.digest_check, "no_pull": up.no_pull,
+            "watchtower_compat": getattr(up.d, "compat", False) is True,
+            "watchtower_settings": [{"from": w, "to": u} for w, u, _ in WATCHTOWER_SETTINGS],
             "stop_timeout": up.default_stop_timeout,
             "label_enable": up.label_enable, "include_stopped": up.include_stopped,
             "revive_stopped": up.revive_stopped, "health_timeout": up.health_timeout,
