@@ -34,6 +34,8 @@ def test_parse_field(text, lo, hi, names, expected):
     ("5-1 * * * *", "bad range"),
     ("*/0 * * * *", "bad step"),
     ("0 0 31 2 *", "never matches"),
+    ("* * * * * * *", "6 with seconds first"),
+    ("60 0 4 * * *", "not in 0-59"),
 ])
 def test_invalid(expr, msg):
     with pytest.raises(ValueError, match=msg):
@@ -45,6 +47,17 @@ def test_daily_and_strictly_after():
     assert c.next(dt(2026, 11, 21, 3, 0)) == dt(2026, 11, 21, 4, 30)
     assert c.next(dt(2026, 11, 21, 4, 30)) == dt(2026, 11, 22, 4, 30)
     assert c.next(dt(2026, 11, 21, 4, 29, 59)) == dt(2026, 11, 21, 4, 30)
+
+
+def test_six_fields_seconds_first():
+    c = Cron("0 30 4 * * *")  # Watchtower's format: the same daily 04:30
+    assert c.next(dt(2026, 11, 21, 3, 0)) == dt(2026, 11, 21, 4, 30)
+    assert c.next(dt(2026, 11, 21, 4, 30)) == dt(2026, 11, 22, 4, 30)
+    s = Cron("15,45 */10 * * * *")
+    assert s.next(dt(2026, 11, 21, 3, 0)) == dt(2026, 11, 21, 3, 0, 15)
+    assert s.next(dt(2026, 11, 21, 3, 0, 15)) == dt(2026, 11, 21, 3, 0, 45)
+    assert s.next(dt(2026, 11, 21, 3, 0, 50)) == dt(2026, 11, 21, 3, 10, 15)
+    assert s.next(dt(2026, 11, 21, 23, 59, 50)) == dt(2026, 11, 22, 0, 0, 15)
 
 
 def test_aliases_and_str():
