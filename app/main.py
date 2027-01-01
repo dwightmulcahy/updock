@@ -30,7 +30,7 @@ from . import events as eventsmod
 from . import logs as logmod
 from . import metrics as metricsmod
 from .config import clean_env, load_env, warn_unknown
-from .docker_api import Docker, DockerError, normalize_registry
+from .docker_api import Docker, DockerError, docker_host_label, normalize_registry
 from .events import EventHub
 from .health import HealthMonitor
 from .homeassistant import HomeAssistant
@@ -156,7 +156,15 @@ DISK_MAX = parse_size(os.environ["UPDOCK_DISK_MAX"]) if os.getenv("UPDOCK_DISK_M
 DISK_WARN = parse_threshold(os.environ["UPDOCK_DISK_WARN"], DISK_MAX) \
     if os.getenv("UPDOCK_DISK_WARN") else 0
 NOTIFIER = Notifier.from_env(ENV, version=VERSION)
-up = Updater(Docker(), cleanup=env_bool("UPDOCK_CLEANUP", True),
+def _docker():
+    try:
+        return Docker()
+    except ValueError as e:  # a Docker TLS setting that can't work: say so, don't start
+        logging.getLogger("updock").critical("Docker connection: %s", e, extra={"event": "startup"})
+        raise SystemExit(2) from None
+
+
+up = Updater(_docker(), cleanup=env_bool("UPDOCK_CLEANUP", True),
              label_enable=env_bool("UPDOCK_LABEL_ENABLE", False),
              registry=Registry(insecure=env_list("UPDOCK_INSECURE_REGISTRIES"),
                                ca_file=os.getenv("UPDOCK_REGISTRY_CA", "").strip() or None),
@@ -1012,11 +1020,9 @@ def about(request):
                   "os": v.get("Os"), "arch": v.get("Arch")}
     except Exception as e:
         engine = {"error": str(e)[:200]}
-    host = os.getenv("DOCKER_HOST", "unix:///var/run/docker.sock")
     return {
         "version": VERSION, "commit": COMMIT, "python": platform.python_version(),
-        "engine": engine, "docker_host": host.split("://", 1)[0] + "://" + (
-            host.split("://", 1)[1].split("@")[-1] if "://" in host else host),
+        "engine": engine, "docker_host": docker_host_label(),
         "schedule": schedule_info(), "auto_update": AUTO_UPDATE,
         "settings": {
             "cleanup": up.cleanup, "digest_check": up.digest_check,
