@@ -38,6 +38,7 @@ MAX_KEEP_IMAGES = 50
 BACKGROUND_WAIT = 60  # seconds a request waits for a check-on-start of the same container
 SCOPE_LABEL = "updock.scope"
 MONITOR_ONLY_LABEL = "updock.monitor-only"
+NO_PULL_LABEL = "updock.no-pull"
 REVIVE_LABEL = "updock.revive"
 HEALTH_TIMEOUT_LABEL = "updock.health-timeout"
 HEALTH_URL_LABEL = "updock.health-url"
@@ -46,6 +47,7 @@ HEALTH_RESTART_LABEL = "updock.health.restart-after"
 PROTECTED_LABEL = "updock.protected"
 DEPENDS_LABEL = "updock.depends-on"
 TRUE = {"1", "true", "yes", "on"}
+FALSE = {"0", "false", "no", "off"}
 # A pull that fails like this is a network hiccup between Docker and the registry: retried
 PULL_RETRY_WAITS = (5, 20)  # seconds before the 2nd and 3rd attempt
 TRANSIENT_PULL = re.compile(
@@ -264,7 +266,7 @@ def base_repo(ref):
 class Updater:
     def __init__(self, docker, cleanup=True, label_enable=False, registry=None, logbuf=None,
                  health_timeout=120, startup_grace=0, sleep=time.sleep, clock=time.monotonic,
-                 digest_check=True, notifier=None, store=None, include_stopped=False,
+                 digest_check=True, no_pull=False, notifier=None, store=None, include_stopped=False,
                  cooldown=0, hooks=False, disk_max=0, disk_warn=0, exclude_names=(),
                  include_images=(), exclude_images=(), scope=None, revive_stopped=False,
                  probe=None, cosign_data_dir=None, allow=None):
@@ -285,6 +287,7 @@ class Updater:
         self.startup_grace = startup_grace
         self.sleep, self.clock = sleep, clock
         self.digest_check = digest_check
+        self.no_pull = no_pull  # UPDOCK_NO_PULL: compare with the local image only
         self.notifier = notifier or EmailNotifier()  # disabled unless configured
         self.store = store
         self.include_stopped = include_stopped
@@ -438,6 +441,7 @@ class Updater:
             row["tag_rules"] = self.tag_rules(name, c.get("Labels")).get("raw")
             row["stop_timeout"] = self.stop_timeout_info(name, c.get("Labels"))
             row["keep_images"] = self.keep_images_info(name, c.get("Labels"))
+            row["no_pull"] = self.no_pull_for(c.get("Labels"))
             row.update(self._label_settings(name, stub, c.get("Labels") or {}))
             if row.get("update_available") and isinstance(row.get("latest"), dict):
                 row["cooldown"] = self.cooldown_info(name, stub)
@@ -460,6 +464,8 @@ class Updater:
         wait = self._backoff_left(host)
         if wait:
             raise RateLimited(host, wait, waiting=True)  # don't touch the registry at all
+        if self.no_pull_for(ctr["Config"].get("Labels")):
+            return ctr, self._check_local(name, ctr, ref)
         self._resolve_current(ctr, ref)
         level = self.semver_level(name, ctr)
         parsed = semver_parse(split_ref(ref)[1])
@@ -933,6 +939,30 @@ class Updater:
                     self.sleep(wait)
         finally:
             self._set(name, progress=None)
+
+    def no_pull_for(self, labels):
+        """updock.no-pull=true/false on the container, else UPDOCK_NO_PULL."""
+        raw = str((labels or {}).get(NO_PULL_LABEL, "")).strip().lower()
+        return True if raw in TRUE else False if raw in FALSE else self.no_pull
+
+    def _check_local(self, name, ctr, ref):
+        """No-pull mode: the newer image is whatever the tag points to locally (built or
+        pulled by something else); the registry is never asked and nothing is pulled."""
+        self._set(name, job="checking", message=f"Checking the local {ref}")
+        self._unpulled.discard(name)
+        try:
+            img = self.d.image(ref)
+        except DockerError as e:
+            if e.status != 404:
+                raise
+            img = self.d.image(ctr["Image"])  # the tag is gone locally: nothing newer
+        self._img_cache[img["Id"]] = latest = self._versions.resolve(image_info(img), ref)
+        avail = img["Id"] != ctr["Image"]
+        self._log(f"no-pull: local {ref} is {img['Id'][7:19]} "
+                  f"({'newer' if avail else 'the running image'})", logging.DEBUG, name, "check")
+        self._set(name, job="update-available" if avail else "up-to-date", latest=latest,
+                  update_available=avail, last_check=time.time(), message="")
+        return avail
 
     def _check_remote(self, name, ctr, ref):
         """Compare the registry's digest for the tag with the running image's RepoDigests.
