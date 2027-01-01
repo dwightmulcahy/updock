@@ -738,7 +738,7 @@ def test_parse_networks(caplog):
 def test_about(client, up, monkeypatch):
     up.d.version.return_value = {"Version": "29.0.1", "ApiVersion": "1.52", "Os": "linux",
                                  "Arch": "amd64"}
-    for k, v in dict(cleanup=True, digest_check=True, label_enable=False, include_stopped=False,
+    for k, v in dict(cleanup=True, digest_check=True, no_pull=False, label_enable=False, include_stopped=False,
                      revive_stopped=False, health_timeout=120, startup_grace=10, cooldown=0,
                      hooks=False, scope=None, allow="minor").items():
         setattr(up, k, v)

@@ -38,6 +38,7 @@ Values are trimmed (trailing spaces or a Windows line ending in an env file are 
 | `UPDOCK_REGISTRY_CA` | empty | PEM file with extra CA certificates for registry checks |
 | `UPDOCK_COOLDOWN` | `0` | Minimum image age before scheduled runs apply it (`90`, `30m`, `24h`, `3d12h`, `2w`, `1M`) |
 | `UPDOCK_DIGEST_CHECK` | `true` | Check the registry digest before pulling; `false` = always pull to check |
+| `UPDOCK_NO_PULL` | `false` | Never pull or ask the registry: a container is updated when the local image its tag points to has changed (built locally, or pulled by CI or `docker compose pull`). Label `updock.no-pull=true/false` overrides it per container |
 | `UPDOCK_HEALTH_TIMEOUT` | `120` | Seconds to wait for a healthcheck to report `healthy` |
 | `UPDOCK_STARTUP_GRACE` | `10` | Seconds a container without a healthcheck must stay up; `0` = only check it started |
 | `UPDOCK_API_TOKEN` | empty | Bearer token for `/api/*` and `/metrics` (scripts, webhooks, Prometheus) |
@@ -59,6 +60,7 @@ Notification settings are in [Notifications](notifications.md); the `UPDOCK_MQTT
 - `UPDOCK_EXCLUDE`: container names to skip, comma-separated globs (`db-*,backup`).
 - `UPDOCK_INCLUDE_IMAGES` / `UPDOCK_EXCLUDE_IMAGES`: only / never manage containers whose image matches a glob (`ghcr.io/acme/*`, `*:pinned`).
 - `updock.monitor-only=true` label: scheduled runs only check it (same as **Pin**, but declared in Compose).
+- `updock.no-pull=true` label: compare with the local image only, never pull (see `UPDOCK_NO_PULL`); `false` opts a container out of a global `UPDOCK_NO_PULL=true`.
 - Several Updock instances on one host: give each `UPDOCK_SCOPE=<name>` and label its containers `updock.scope=<name>`. An instance without a scope ignores containers that have one.
 
 The **excluded** badge's tooltip says which rule applies.

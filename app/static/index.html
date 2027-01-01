@@ -980,6 +980,7 @@ Object.assign(BADGE_ICONS, {
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 13V9M10 2h4M19 6l-1.5 1.5"/>',
+  nopull: '<path d="M12 3v11M8 10l4 4 4-4M5 20h14"/><path d="M3 3l18 18"/>',
   layers: '<path d="M12 2l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16.5l9 5 9-5"/>',
 });
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BADGE_ICONS[k]}</svg>`;
@@ -1034,6 +1035,7 @@ function policyBadges(c) {
           (c.hooks || []).length && g("bolt", "hooks", `Lifecycle hooks: ${c.hooks.join(", ")}`),
           health.length && g("heart", "health settings", `Health settings: ${health.join(" · ")}`),
           c.stop_timeout && g("timer", "stop timeout", `Stop timeout: Docker waits ${c.stop_timeout.seconds}s before killing it (${src(c.stop_timeout.source === "gui", "updock.stop-timeout")})`, `${c.stop_timeout.seconds}s`),
+          c.no_pull && g("nopull", "no pull", "No pull (UPDOCK_NO_PULL / updock.no-pull): compared with the local image only; never pulled"),
           c.keep_images && g("layers", "old images", `Old images: ${keepText(c.keep_images)}`, c.keep_images.count ? String(c.keep_images.count) : "all"),
   ].filter(Boolean).join(" ");
 }
