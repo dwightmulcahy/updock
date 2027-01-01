@@ -50,6 +50,9 @@ SETTINGS = (
     ('UPDOCK_NO_PULL', 'Updates and safety', 'bool', 'false',
      'Never pull or ask the registry: update when the local image for the tag changed '
      '(built or pulled by something else). Label updock.no-pull overrides per container'),
+    ('UPDOCK_STOP_TIMEOUT', 'Updates and safety', 'text', '',
+     'Default stop timeout (30s, 2m) for containers without their own (stop_grace_period) '
+     'or an updock.stop-timeout label; empty = Docker\'s 10s'),
     ('UPDOCK_HEALTH_TIMEOUT', 'Updates and safety', 'int', '120',
      'Seconds to wait for a healthcheck to report healthy'),
     ('UPDOCK_STARTUP_GRACE', 'Updates and safety', 'int', '10',

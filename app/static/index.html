@@ -748,6 +748,7 @@ const FILTERS = {
 };
 // ---- cooldown: a newer image that waits until it's old enough ----
 let AUTO = true;  // scheduled runs apply updates (false: they only check)
+let STOP_DEFAULT = null;  // UPDOCK_STOP_TIMEOUT (null = Docker's 10s)
 let CLEANUP = true;  // UPDOCK_CLEANUP: remove the replaced image after an update
 // pinned / monitor-only: an update is shown (version column, status icon) but never offered:
 // no Update button, not under Updates or Cooldown
@@ -1268,7 +1269,7 @@ async function refresh() {
     $("schedbar").classList.toggle("off", !d.next_run);
     $("whoami").hidden = !d.user; $("whoami").textContent = d.user ? `signed in as ${d.user}` : "";
     if (d.updock) { UPDOCK = d.updock; renderUpdockBadge(); }
-    DATA = d.containers; AUTO = d.auto_update !== false; CLEANUP = d.cleanup !== false; GATE = d.cooldown_gate || "confirm"; ALLOW_DELETE = d.allow_delete !== false;
+    DATA = d.containers; AUTO = d.auto_update !== false; CLEANUP = d.cleanup !== false; STOP_DEFAULT = d.stop_timeout ?? null; GATE = d.cooldown_gate || "confirm"; ALLOW_DELETE = d.allow_delete !== false;
     pruneSel();
     $("nav-health").hidden = !DATA.some(c => "health" in c);
     RUN = d.run; LAST = d.last_run && d.last_run.t ? d.last_run : LAST;
@@ -1960,7 +1961,7 @@ function openStopTimeout(name) {
   const c = DATA.find(x => x.name === name); if (!c) return;
   const t = c.stop_timeout;
   openSetting(name, { title: "Stop timeout", path: "stop-timeout", key: "timeout",
-    current: t ? `Uses a ${stopText(t)}.` : "Uses the container's own stop timeout (Docker's default is 10s).",
+    current: t ? `Uses a ${stopText(t)}.` : `Uses the container's own stop timeout, else ${STOP_DEFAULT == null ? "Docker's default of 10s" : `UPDOCK_STOP_TIMEOUT (${STOP_DEFAULT}s)`}.`,
     label: "Seconds to wait after the stop signal before killing it",
     placeholder: "e.g. 60, 90s or 2m (empty = use the label or the container's own)",
     value: t && t.source === "gui" ? String(t.seconds) : "",

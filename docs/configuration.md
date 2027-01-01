@@ -38,6 +38,7 @@ Values are trimmed (trailing spaces or a Windows line ending in an env file are 
 | `UPDOCK_REGISTRY_CA` | empty | PEM file with extra CA certificates for registry checks |
 | `UPDOCK_COOLDOWN` | `0` | Minimum image age before scheduled runs apply it (`90`, `30m`, `24h`, `3d12h`, `2w`, `1M`) |
 | `UPDOCK_DIGEST_CHECK` | `true` | Check the registry digest before pulling; `false` = always pull to check |
+| `UPDOCK_STOP_TIMEOUT` | — | Default [stop timeout](how-it-works.md#stop-timeout) (`30s`, `2m`, up to `60m`) for containers without their own `stop_grace_period` or `updock.stop-timeout` label; unset = Docker's 10 s |
 | `UPDOCK_NO_PULL` | `false` | Never pull or ask the registry: a container is updated when the local image its tag points to has changed (built locally, or pulled by CI or `docker compose pull`). Label `updock.no-pull=true/false` overrides it per container |
 | `UPDOCK_HEALTH_TIMEOUT` | `120` | Seconds to wait for a healthcheck to report `healthy` |
 | `UPDOCK_STARTUP_GRACE` | `10` | Seconds a container without a healthcheck must stay up; `0` = only check it started |

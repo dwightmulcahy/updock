@@ -55,3 +55,26 @@ def test_update_and_delete_use_it(u, fake):
     u.set_stop_timeout("web", "20")
     u.delete("web")
     assert fake.stop_timeout == 20
+
+
+def test_global_default_under_the_container_own(fake, monkeypatch):
+    monkeypatch.setenv("HOSTNAME", "selfhost")
+    fake.add(make_ctr())
+    u = Updater(fake, stop_timeout=45)
+    assert u.stop_timeout(fake.inspect("web")) == 45  # UPDOCK_STOP_TIMEOUT
+    fake.ctrs["web"]["Config"]["StopTimeout"] = 5  # stop_grace_period wins over it
+    assert u.stop_timeout(fake.inspect("web")) == 5
+    fake.ctrs["web"]["Config"]["Labels"]["updock.stop-timeout"] = "2m"
+    assert u.stop_timeout(fake.inspect("web")) == 120
+
+
+def test_setting(monkeypatch, caplog):
+    from app import main
+    monkeypatch.delenv("UPDOCK_STOP_TIMEOUT", raising=False)
+    assert main._stop_timeout_setting() is None
+    monkeypatch.setenv("UPDOCK_STOP_TIMEOUT", " 2m ")
+    assert main._stop_timeout_setting() == 120
+    monkeypatch.setenv("UPDOCK_STOP_TIMEOUT", "forever")
+    with pytest.raises(SystemExit) as e:
+        main._stop_timeout_setting()
+    assert e.value.code == 2 and "UPDOCK_STOP_TIMEOUT='forever'" in caplog.text
