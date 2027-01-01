@@ -4,7 +4,8 @@ its group, default, help and value kind (used to validate before writing the env
 SETTINGS = (
     # Schedule
     ('UPDOCK_SCHEDULE', 'Schedule', 'cron', '',
-     'Cron expression for scheduled runs, e.g. 30 4 * * * or @daily (overrides UPDOCK_INTERVAL)'),
+     'Cron expression for scheduled runs, e.g. 30 4 * * * or @daily (overrides UPDOCK_INTERVAL); '
+     '6 fields with seconds first (Watchtower) work too'),
     ('UPDOCK_INTERVAL', 'Schedule', 'int', '86400',
      'Seconds between scheduled runs when no cron is set; 0 disables the schedule'),
     ('UPDOCK_JITTER', 'Schedule', 'duration', '1m',

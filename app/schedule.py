@@ -43,9 +43,12 @@ class Cron:
     def __init__(self, expr):
         self.expr = expr.strip()
         parts = ALIASES.get(self.expr.lower(), self.expr).split()
-        if len(parts) != 5:
-            raise ValueError(f"cron needs 5 fields (minute hour day month weekday): {expr!r}")
+        if len(parts) not in (5, 6):
+            raise ValueError("cron needs 5 fields (minute hour day month weekday), or 6 with "
+                             f"seconds first (as Watchtower's): {expr!r}")
         try:
+            # 6 fields: seconds first (Watchtower / robfig cron); 5: on the minute
+            self.seconds = sorted(parse_field(parts.pop(0), 0, 59, {})) if len(parts) == 6 else [0]
             sets = [parse_field(p, *f) for p, f in zip(parts, FIELDS)]
         except ValueError as e:
             raise ValueError(f"invalid cron {expr!r}: {e}") from None
@@ -61,16 +64,17 @@ class Cron:
 
     def next(self, after):
         """First matching time strictly after `after` (keeps its tzinfo)."""
-        start = after.replace(second=0, microsecond=0) + timedelta(minutes=1)
-        day = start.replace(hour=0, minute=0)
+        start = after.replace(microsecond=0) + timedelta(seconds=1)
+        day = start.replace(hour=0, minute=0, second=0)
         for _ in range(366 * 5):
             if day.month in self.months and self._day_ok(day):
                 for h in self.hours:
                     for m in self.minutes:
-                        t = day.replace(hour=h, minute=m)
-                        if t >= start:
-                            return t
-            day = (day + timedelta(days=1)).replace(hour=0, minute=0)
+                        for sec in self.seconds:
+                            t = day.replace(hour=h, minute=m, second=sec)
+                            if t >= start:
+                                return t
+            day = (day + timedelta(days=1)).replace(hour=0, minute=0, second=0)
         raise ValueError(f"cron {self.expr!r} never matches")
 
     def __str__(self):

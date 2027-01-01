@@ -4,7 +4,7 @@ Values are trimmed (trailing spaces or a Windows line ending in an env file are 
 
 | Var | Default | |
 |---|---|---|
-| `UPDOCK_SCHEDULE` | empty | Cron expression for scheduled runs, e.g. `30 4 * * *` or `@daily` (overrides `UPDOCK_INTERVAL`) |
+| `UPDOCK_SCHEDULE` | empty | Cron expression for scheduled runs, e.g. `30 4 * * *` or `@daily` (overrides `UPDOCK_INTERVAL`). Six fields with seconds first, as Watchtower's `WATCHTOWER_SCHEDULE` (`0 30 4 * * *`), work too |
 | `UPDOCK_INTERVAL` | `86400` | Seconds between scheduled runs when no cron is set; `0` disables the schedule |
 | `UPDOCK_JITTER` | `1m` | Random delay (0 to this) added to each scheduled run; `0` disables |
 | `UPDOCK_WINDOW` | empty | Maintenance window like `02:00-05:00` (may cross midnight): scheduled runs outside it only check |
