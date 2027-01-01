@@ -54,6 +54,9 @@ SETTINGS = (
     ('UPDOCK_STOP_TIMEOUT', 'Updates and safety', 'text', '',
      'Default stop timeout (30s, 2m) for containers without their own (stop_grace_period) '
      'or an updock.stop-timeout label; empty = Docker\'s 10s'),
+    ('UPDOCK_WATCHTOWER_COMPAT', 'Updates and safety', 'bool', 'true',
+     'Read com.centurylinklabs.watchtower.* labels and WATCHTOWER_* settings '
+     '(Updock\'s own always win); see docs/watchtower.md'),
     ('UPDOCK_HEALTH_TIMEOUT', 'Updates and safety', 'int', '120',
      'Seconds to wait for a healthcheck to report healthy'),
     ('UPDOCK_STARTUP_GRACE', 'Updates and safety', 'int', '10',

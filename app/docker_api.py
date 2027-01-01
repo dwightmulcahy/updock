@@ -11,6 +11,8 @@ from urllib.parse import quote
 
 import httpx
 
+from . import watchtower
+
 
 class DockerError(Exception):
     def __init__(self, status, msg):
@@ -226,6 +228,7 @@ def docker_host_label(env=os.environ):
 
 class Docker:
     def __init__(self):
+        self.compat = watchtower.enabled(os.environ)  # read com.centurylinklabs.watchtower.*
         host = os.getenv("DOCKER_HOST", "unix:///var/run/docker.sock")
         if host.startswith("unix://"):
             self.c = httpx.Client(transport=httpx.HTTPTransport(uds=host[7:]),
@@ -252,7 +255,11 @@ class Docker:
         return r.status_code == 200
 
     def containers(self, all=False):
-        return self._req("GET", "/containers/json", params={"all": int(all)})
+        out = self._req("GET", "/containers/json", params={"all": int(all)})
+        if self.compat and isinstance(out, list):
+            for c in out:
+                c["Labels"] = watchtower.with_labels(c.get("Labels"))[0]
+        return out
 
     def events(self, filters):
         """Docker's event stream (GET /events), one decoded event at a time; blocks."""
@@ -266,7 +273,10 @@ class Docker:
                     yield json.loads(line)
 
     def inspect(self, cid):
-        return self._req("GET", f"/containers/{quote(cid)}/json")
+        ctr = self._req("GET", f"/containers/{quote(cid)}/json")
+        if self.compat and ctr and ctr.get("Config"):
+            ctr["Config"]["Labels"] = watchtower.with_labels(ctr["Config"].get("Labels"))[0]
+        return ctr
 
     def image(self, ref):
         return self._req("GET", f"/images/{quote(ref, safe='')}/json")
@@ -318,6 +328,8 @@ class Docker:
         self._req("POST", f"/containers/{cid}/rename", params={"name": name})
 
     def create(self, name, body):
+        if self.compat and body.get("Labels"):
+            body = {**body, "Labels": watchtower.without_added(body["Labels"])}
         return self._req("POST", "/containers/create", params={"name": name}, json=body)["Id"]
 
     def connect(self, net, cid, cfg):
