@@ -20,6 +20,7 @@ Values are trimmed (trailing spaces or a Windows line ending in an env file are 
 | `UPDOCK_LABEL_ENABLE` | `false` | `true` = only containers with label `updock.enable=true` |
 | `UPDOCK_CHECK_ON_START` | `true` | Check a container as soon as it starts, when it's new or was recreated (plain restarts and Updock's own recreates are skipped). Uses Docker's event stream (allowed by the socket proxy's default `EVENTS=1`), else polls the container list every 60 s |
 | `UPDOCK_RUN_ON_START` | `false` | Run once at startup |
+| `UPDOCK_RUN_ONCE` | `false` | One run, then exit: no web UI or scheduler. See [Run once](#run-once) |
 | `UPDOCK_USER` / `UPDOCK_PASSWORD` | `admin` / empty | Basic auth; empty password disables auth. Prefer `UPDOCK_PASSWORD_FILE` (see [Secrets](security.md#secrets)) |
 | `UPDOCK_DISK_MAX` | empty | Image storage limit (`40GB`, `20GiB`); at/over it scheduled runs only check |
 | `UPDOCK_DISK_WARN` | empty | Warning level: a size or a percentage of the max (`80%`) |
@@ -74,3 +75,17 @@ Registries on your own network:
 - HTTPS with a private CA or a self-signed certificate: mount the CA (PEM) and point `UPDOCK_REGISTRY_CA` at it, e.g. `./ca.pem:/certs/ca.pem:ro` and `UPDOCK_REGISTRY_CA=/certs/ca.pem`. It's added to the system trust store. For pulls, Docker needs it as well (`/etc/docker/certs.d/<host>/ca.crt`).
 
 On Docker Hub, the version list and `updock.semver` read tags from Docker Hub's API newest first, so the newest releases are always among the 300 kept even in repositories with thousands of tags; for private Hub repositories, or if that API fails, the registry's own (alphabetical) tag list is used.
+
+## Run once
+
+`UPDOCK_RUN_ONCE=true` (or the `--run-once` argument: `command: ["python", "-m", "app", "--run-once"]`) makes Updock do a single run over every container, their own schedules included, and exit. It's for a cron job, a CI step or a systemd timer, like Watchtower's `--run-once`. `UPDOCK_AUTO_UPDATE`, `UPDOCK_WINDOW`, `UPDOCK_PRUNE` and notifications apply as usual; notifications are sent before it exits. The web UI, health monitor and Home Assistant aren't started.
+
+```sh
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -e UPDOCK_RUN_ONCE=true ghcr.io/dwightmulcahy/updock
+```
+
+The last line on stdout is a JSON summary; the exit code is `0`, `1` when the run or any container failed (`error`, `rolled-back`, `reverted`, `auth-required`, `rate-limited`), or `2` when the Docker connection settings are unusable (see [Remote Docker host](remote-host.md)):
+
+```json
+{"containers": 12, "duration": 8.4, "error": null, "event": "run-once", "failed": 0, "ok": true, "results": {"up-to-date": 10, "updated": 2}, "update": true}
+```

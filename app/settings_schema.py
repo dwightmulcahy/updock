@@ -19,6 +19,8 @@ SETTINGS = (
      'Check a container for a newer image as soon as it starts (new or recreated; plain restarts are skipped)'),
     ('UPDOCK_RUN_ON_START', 'Schedule', 'bool', 'false',
      'Run once at startup'),
+    ('UPDOCK_RUN_ONCE', 'Schedule', 'bool', 'false',
+     'One run, then exit (no web UI): 0 = ok, 1 = something failed; a JSON summary line on stdout'),
     # Which containers
     ('UPDOCK_LABEL_ENABLE', 'Which containers', 'bool', 'false',
      'true = only containers with label updock.enable=true'),
