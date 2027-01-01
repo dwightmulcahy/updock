@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import time
 from urllib.parse import quote
@@ -183,6 +184,46 @@ def demux(raw):
     return b"".join(out).decode(errors="replace")
 
 
+def _on(value):
+    return (value or "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
+def docker_tls(env=os.environ):
+    """Docker's own TLS settings for a tcp:// DOCKER_HOST, as the docker CLI reads them:
+    DOCKER_TLS_VERIFY (TLS, and check the daemon's certificate against ca.pem) or DOCKER_TLS
+    (TLS without checking it), with ca.pem / cert.pem / key.pem in DOCKER_CERT_PATH
+    (default ~/.docker). Returns an ssl.SSLContext, or None for plain HTTP."""
+    verify, tls = _on(env.get("DOCKER_TLS_VERIFY")), _on(env.get("DOCKER_TLS"))
+    if not (verify or tls):
+        return None
+    certs = os.path.expanduser(env.get("DOCKER_CERT_PATH") or "~/.docker")
+    ca, cert, key = (os.path.join(certs, f) for f in ("ca.pem", "cert.pem", "key.pem"))
+    if verify and not os.path.isfile(ca):
+        raise ValueError(f"DOCKER_TLS_VERIFY is set but {ca} is missing (set DOCKER_CERT_PATH "
+                         "to the folder with ca.pem, cert.pem and key.pem)")
+    ctx = ssl.create_default_context(cafile=ca if verify else None)
+    # Docker's own guide makes a CA without the key-usage extension that Python 3.13's strict
+    # X.509 checks insist on; the docker CLI accepts it, so Updock does too
+    ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
+    if not verify:
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    if os.path.isfile(cert) or os.path.isfile(key):  # the daemon may ask for a client cert
+        try:
+            ctx.load_cert_chain(cert, key)
+        except (OSError, ssl.SSLError) as e:
+            raise ValueError(f"can't use the client certificate {cert} / {key}: {e}") from None
+    return ctx
+
+
+def docker_host_label(env=os.environ):
+    """DOCKER_HOST for display: no credentials, tcp+tls:// when TLS is on."""
+    host = env.get("DOCKER_HOST") or "unix:///var/run/docker.sock"
+    scheme, _, rest = host.partition("://") if "://" in host else ("unix", "", host)
+    if scheme == "tcp" and (_on(env.get("DOCKER_TLS_VERIFY")) or _on(env.get("DOCKER_TLS"))):
+        scheme = "tcp+tls"
+    return f"{scheme}://{rest.split('@')[-1]}"
+
+
 class Docker:
     def __init__(self):
         host = os.getenv("DOCKER_HOST", "unix:///var/run/docker.sock")
@@ -190,7 +231,9 @@ class Docker:
             self.c = httpx.Client(transport=httpx.HTTPTransport(uds=host[7:]),
                                   base_url="http://docker", timeout=None)
         else:
-            self.c = httpx.Client(base_url=host.replace("tcp://", "http://"), timeout=None)
+            tls = docker_tls() if host.startswith("tcp://") else None
+            base = host.replace("tcp://", "https://" if tls else "http://", 1)
+            self.c = httpx.Client(base_url=base, timeout=None, verify=tls if tls else True)
 
     def _req(self, method, path, **kw):
         r = self.c.request(method, path, **kw)
