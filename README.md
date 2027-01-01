@@ -25,6 +25,9 @@ Self-hosted auto-updater for Docker containers, with a web UI to check, update o
   ([configuration](docs/configuration.md)).
 - **Web UI**: live progress, per-container versions, start/stop/restart, Docker logs and inspect, release-note links, logs and a health tab ([UI](docs/ui.md)).
 - **Lifecycle hooks, health monitor and self-update** ([how it works](docs/how-it-works.md)).
+- **Drop-in for Watchtower**: reads its labels and `WATCHTOWER_*` settings, run-once mode with a JSON summary
+  and exit code, no-pull mode, 6-field cron, remote Docker hosts over TLS
+  ([switching from Watchtower](docs/watchtower.md), [remote host](docs/remote-host.md)).
 - **Notifications** by email, ntfy, Gotify, Discord, Slack, Mattermost, Telegram, Pushover, Matrix,
   webhooks or any Apprise service, with your own message templates; Prometheus metrics and a dashboard summary API
   ([notifications](docs/notifications.md), [API](docs/api.md)); Home Assistant update entities over
@@ -42,6 +45,7 @@ What Updock does, next to [Watchtower](https://github.com/containrrr/watchtower)
 |---|:-:|:-:|:-:|:-:|
 | **Updating** | | | | |
 | Scheduled check / update (cron or interval) | ✅ | ✅ | ✅ | ✅ |
+| Run once and exit (cron job / CI), with exit code | ✅ | ✅ | ? | ? |
 | Per-container check-only vs auto-update | ✅ | ✅ | ✅ | ✅ |
 | Per-container schedules | ✅ | — | ◐ | — |
 | Digest watch for mutable tags (`latest`) | ✅ | ✅ | ✅ | ✅ |
@@ -52,6 +56,9 @@ What Updock does, next to [Watchtower](https://github.com/containrrr/watchtower)
 | Scopes (several instances per host) | ✅ | ✅ | ? | — |
 | Self-update | ✅ | ✅ | ? | ✅ |
 | Update by image via API (CI webhook) | ✅ | ✅ | ✅ | ? |
+| No-pull mode (update from locally built images) | ✅ | ✅ | ? | ? |
+| Remote Docker host over TLS | ✅ | ✅ | ✅ | ? |
+| Reads Watchtower labels and settings | ✅ | ✅ | — | ? |
 | **Safety** | | | | |
 | Health-checked update + automatic rollback | ✅ | — | — | ? |
 | Image cooldown (minimum age) | ✅ | — | — | — |
@@ -59,7 +66,7 @@ What Updock does, next to [Watchtower](https://github.com/containrrr/watchtower)
 | Cosign signature checks | ✅ | — | — | — |
 | Maintenance window | ✅ | — | — | — |
 | Disk space guard | ✅ | — | — | — |
-| Per-container stop timeout | ✅ | ◐ | — | — |
+| Stop timeout (global default + per container) | ✅ | ◐ | — | — |
 | Lifecycle hooks | ✅ | ✅ | ◐ | ✅ |
 | Health monitor (restart unhealthy containers) | ✅ | — | — | ✅ |
 | Socket-proxy support | ✅ | ? | ? | ✅ |
