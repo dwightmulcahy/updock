@@ -26,7 +26,7 @@ class SyncThread:
 def up(monkeypatch):
     m = MagicMock()
     m.list.return_value = [{"name": "web"}]
-    m.run, m.last_run = None, {}
+    m.run, m.last_run, m.default_stop_timeout = None, {}, None
     m.run_status.return_value = None
     m.protected.return_value = False
     monkeypatch.setattr(main, "up", m)
@@ -71,6 +71,7 @@ def test_containers(client):
         "containers": [{"name": "web"}], "next_run": None, "auto_update": True, "cleanup": True,
         "version": main.VERSION, "schedule": main.schedule_info(), "run": None, "last_run": {},
         "user": None, "cooldown_gate": "confirm", "allow_delete": True, "self_update": False,
+        "stop_timeout": None,
         "updock": {"version": main.VERSION, "update_available": False, "latest": None, "notes": None,
                    "last_check": None, "allowed": False}}
 
@@ -738,7 +739,8 @@ def test_parse_networks(caplog):
 def test_about(client, up, monkeypatch):
     up.d.version.return_value = {"Version": "29.0.1", "ApiVersion": "1.52", "Os": "linux",
                                  "Arch": "amd64"}
-    for k, v in dict(cleanup=True, digest_check=True, no_pull=False, label_enable=False, include_stopped=False,
+    for k, v in dict(cleanup=True, digest_check=True, no_pull=False, default_stop_timeout=None,
+                     label_enable=False, include_stopped=False,
                      revive_stopped=False, health_timeout=120, startup_grace=10, cooldown=0,
                      hooks=False, scope=None, allow="minor").items():
         setattr(up, k, v)

@@ -266,7 +266,7 @@ def base_repo(ref):
 class Updater:
     def __init__(self, docker, cleanup=True, label_enable=False, registry=None, logbuf=None,
                  health_timeout=120, startup_grace=0, sleep=time.sleep, clock=time.monotonic,
-                 digest_check=True, no_pull=False, notifier=None, store=None, include_stopped=False,
+                 digest_check=True, no_pull=False, stop_timeout=None, notifier=None, store=None, include_stopped=False,
                  cooldown=0, hooks=False, disk_max=0, disk_warn=0, exclude_names=(),
                  include_images=(), exclude_images=(), scope=None, revive_stopped=False,
                  probe=None, cosign_data_dir=None, allow=None):
@@ -288,6 +288,7 @@ class Updater:
         self.sleep, self.clock = sleep, clock
         self.digest_check = digest_check
         self.no_pull = no_pull  # UPDOCK_NO_PULL: compare with the local image only
+        self.default_stop_timeout = stop_timeout  # UPDOCK_STOP_TIMEOUT (None = Docker's 10 s)
         self.notifier = notifier or EmailNotifier()  # disabled unless configured
         self.store = store
         self.include_stopped = include_stopped
@@ -618,12 +619,15 @@ class Updater:
             return None
 
     def stop_timeout(self, ctr):
-        """Seconds Docker waits after SIGTERM before killing `ctr` (an inspect result)."""
+        """Seconds Docker waits after SIGTERM before killing `ctr` (an inspect result): set in
+        the UI, label, the container's own StopTimeout, UPDOCK_STOP_TIMEOUT, else 10."""
         info = self.stop_timeout_info(ctr["Name"].lstrip("/"), ctr["Config"].get("Labels"))
         if info:
             return info["seconds"]
         own = ctr["Config"].get("StopTimeout")
-        return own if own is not None else 10
+        if own is not None:
+            return own
+        return self.default_stop_timeout if self.default_stop_timeout is not None else 10
 
     def set_stop_timeout(self, name, text):
         """Set ("90", "2m") or clear ("") the container's stop timeout from the UI."""

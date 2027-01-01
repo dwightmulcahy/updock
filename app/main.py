@@ -157,6 +157,15 @@ DISK_MAX = parse_size(os.environ["UPDOCK_DISK_MAX"]) if os.getenv("UPDOCK_DISK_M
 DISK_WARN = parse_threshold(os.environ["UPDOCK_DISK_WARN"], DISK_MAX) \
     if os.getenv("UPDOCK_DISK_WARN") else 0
 NOTIFIER = Notifier.from_env(ENV, version=VERSION)
+def _stop_timeout_setting():
+    raw = os.getenv("UPDOCK_STOP_TIMEOUT", "").strip()
+    try:
+        return parse_stop_timeout(raw) if raw else None
+    except ValueError as e:
+        logging.getLogger("updock").critical("UPDOCK_STOP_TIMEOUT=%r: %s", raw, e)
+        raise SystemExit(2) from None
+
+
 def _docker():
     try:
         return Docker()
@@ -172,7 +181,8 @@ up = Updater(_docker(), cleanup=env_bool("UPDOCK_CLEANUP", True),
              logbuf=LOGBUF, health_timeout=int(os.getenv("UPDOCK_HEALTH_TIMEOUT", "120")),
              startup_grace=int(os.getenv("UPDOCK_STARTUP_GRACE", "10")),
              digest_check=env_bool("UPDOCK_DIGEST_CHECK", True),
-             no_pull=env_bool("UPDOCK_NO_PULL", False), notifier=NOTIFIER, store=STORE,
+             no_pull=env_bool("UPDOCK_NO_PULL", False), stop_timeout=_stop_timeout_setting(),
+             notifier=NOTIFIER, store=STORE,
              include_stopped=env_bool("UPDOCK_INCLUDE_STOPPED", False),
              cooldown=parse_duration(os.getenv("UPDOCK_COOLDOWN", "0")),
              hooks=env_bool("UPDOCK_HOOKS", False), disk_max=DISK_MAX, disk_warn=DISK_WARN,
@@ -623,7 +633,8 @@ def containers(request):
             "self_update": SELF.allowed, "updock": SELF.summary(),
             "schedule": schedule_info(), "run": up.run_status(), "last_run": up.last_run,
             "version": VERSION, "user": getattr(request.state, "user", None),
-            "cooldown_gate": cooldown_gate(), "allow_delete": ALLOW_DELETE}
+            "cooldown_gate": cooldown_gate(), "allow_delete": ALLOW_DELETE,
+            "stop_timeout": up.default_stop_timeout}
 
 
 def _log_query(level, container, event, q, after, since, limit):
@@ -1056,6 +1067,7 @@ def about(request):
         "schedule": schedule_info(), "auto_update": AUTO_UPDATE,
         "settings": {
             "cleanup": up.cleanup, "digest_check": up.digest_check, "no_pull": up.no_pull,
+            "stop_timeout": up.default_stop_timeout,
             "label_enable": up.label_enable, "include_stopped": up.include_stopped,
             "revive_stopped": up.revive_stopped, "health_timeout": up.health_timeout,
             "startup_grace": up.startup_grace, "cooldown": up.cooldown, "hooks": up.hooks,
